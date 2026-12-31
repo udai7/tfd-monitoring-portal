@@ -740,7 +740,26 @@ export const FORMATS: ReportFormat[] = [
       },
     })),
   ),
-  fmt("17", "17", "Format 17 (scan not supplied)", "admin", [], [], true),
+  fmt(
+    "17",
+    "17",
+    "Status of monthly sitting of forest establishment",
+    "admin",
+    [
+      { key: "held", label: "Sitting held (Y/N)" },
+      { key: "date", label: "Date of sitting" },
+      { key: "attendance", label: "Officers present", numeric: true },
+      { key: "pending", label: "Agenda items pending", numeric: true },
+      { key: "remarks", label: "Remarks" },
+    ],
+    simpleOfficeRows(
+      [
+        { key: "attendance", min: 4, max: 18 },
+        { key: "pending", min: 0, max: 6 },
+      ],
+      { held: "Y", date: "15.06.2026", remarks: "—" },
+    ),
+  ),
   fmt(
     "18",
     "18",

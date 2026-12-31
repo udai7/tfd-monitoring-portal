@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { Sparkline } from "@/components/charts/Sparkline";
 import { AccentIcon } from "@/components/AccentIcon";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +18,8 @@ export function SummaryStatTile({
   accent,
   valueClassName,
   compactValue,
+  sparkline,
+  sparklineColor,
 }: {
   label: string;
   value: string | number;
@@ -26,6 +29,9 @@ export function SummaryStatTile({
   valueClassName?: string;
   /** Use smaller value type for long text values (e.g. role names). */
   compactValue?: boolean;
+  /** Optional 6–12 point trend (e.g. monthly). */
+  sparkline?: number[];
+  sparklineColor?: string;
 }) {
   return (
     <div className="flex min-w-0 flex-col justify-between p-4 transition-colors hover:bg-surface/40 sm:p-5">
@@ -58,6 +64,14 @@ export function SummaryStatTile({
         <p className="text-xs leading-snug text-muted-foreground line-clamp-2">
           {sub}
         </p>
+        {sparkline && sparkline.length > 1 ? (
+          <Sparkline
+            data={sparkline}
+            color={sparklineColor ?? "#059669"}
+            className="mt-2 opacity-90"
+            height={32}
+          />
+        ) : null}
       </div>
     </div>
   );

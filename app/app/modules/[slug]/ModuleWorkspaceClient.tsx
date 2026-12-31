@@ -11,6 +11,7 @@ import {
   Target,
 } from "lucide-react";
 import { ReportTable } from "@/components/ReportTable";
+import { ModuleAnalyticsPanel } from "@/components/modules/ModuleAnalyticsPanel";
 import { ModuleFormatsTable } from "@/components/modules/ModuleFormatsTable";
 import { ModuleWorkspaceHero } from "@/components/modules/ModuleWorkspaceHero";
 import { AccentIcon } from "@/components/AccentIcon";
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getModuleAccent, metricDotClass } from "@/lib/module-accent";
+import { moduleMetricSparkline } from "@/lib/analytics";
 import { getModuleProfile } from "@/lib/module-profiles";
 import type { ModuleId, ReportFormat } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -92,6 +94,10 @@ export function ModuleWorkspaceClient({
               icon={MetricIcon}
               accent={metricAccents[i % metricAccents.length]}
               compactValue={m.value.length > 8}
+              sparkline={moduleMetricSparkline(mod.id, i)}
+              sparklineColor={
+                ["#059669", "#0284c7", "#7c3aed", "#d97706"][i % 4]
+              }
             />
           );
         })}
@@ -121,6 +127,17 @@ export function ModuleWorkspaceClient({
             >
               <TableProperties className="size-3.5" />
               Live preview
+            </TabsTrigger>
+            <TabsTrigger
+              value="analytics"
+              className={cn(
+                "gap-1.5 rounded-full px-4 text-xs",
+                tabActive,
+                "data-[state=active]:bg-emerald-600",
+              )}
+            >
+              <BarChart3 className="size-3.5" />
+              Analytics
             </TabsTrigger>
             <TabsTrigger
               value="checklist"
@@ -194,6 +211,12 @@ export function ModuleWorkspaceClient({
               No tabular formats configured for this module yet.
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="analytics" className="mt-0">
+          <Card className="border-border/80 p-4 shadow-2xs">
+            <ModuleAnalyticsPanel moduleId={mod.id} />
+          </Card>
         </TabsContent>
 
         <TabsContent value="checklist" className="mt-0">

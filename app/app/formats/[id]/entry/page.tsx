@@ -35,12 +35,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
 import { getFormat } from "@/lib/formats";
+import { usePortalStore } from "@/lib/store";
 
 export default function FormatEntryPage() {
   const { id } = useParams<{ id: string }>();
   const format = getFormat(id);
   const { user } = useAuth();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const { saveEntryDraft, submitEntry } = usePortalStore();
+  const [rowLines, setRowLines] = useState<Record<string, string>[]>([{}]);
+  const [validationError, setValidationError] = useState("");
   const [remarks, setRemarks] = useState("");
   const [attachment, setAttachment] = useState("");
   const [submitted, setSubmitted] = useState<"return" | "nil" | "draft" | null>(
@@ -69,11 +72,54 @@ export default function FormatEntryPage() {
         next[col.key] = String(val);
       }
     }
-    setValues(next);
+    setRowLines([next]);
   }
+
+  function validateRows(): boolean {
+    if (!format) return false;
+    for (const row of rowLines) {
+      for (const col of format.columns) {
+        const raw = row[col.key]?.trim() ?? "";
+        if (!raw && col.key !== "remarks") {
+          setValidationError(`"${col.label}" is required on every row.`);
+          return false;
+        }
+        if (col.numeric && raw && Number.isNaN(Number(raw))) {
+          setValidationError(`"${col.label}" must be a valid number.`);
+          return false;
+        }
+      }
+    }
+    setValidationError("");
+    return true;
+  }
+
+  const numericTotals = format
+    ? format.columns
+        .filter((c) => c.numeric)
+        .map((col) => ({
+          key: col.key,
+          label: col.label,
+          total: rowLines.reduce(
+            (sum, row) => sum + (Number(row[col.key]) || 0),
+            0,
+          ),
+        }))
+    : [];
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!user || !format || !validateRows()) return;
+    const draftId = saveEntryDraft({
+      formatId: format.id,
+      office: user.office,
+      district: user.district,
+      period: format.period,
+      rows: rowLines,
+      remarks,
+      attachment,
+    });
+    submitEntry(draftId, user);
     setSubmitted("return");
   }
 
@@ -247,44 +293,88 @@ export default function FormatEntryPage() {
             </CardHeader>
             <CardContent className="pt-6">
               <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {format.columns.map((col) => (
-                    <div key={col.key} className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <Label
-                          htmlFor={`col-${col.key}`}
-                          className="text-xs font-medium text-foreground"
-                        >
-                          {col.label}
-                        </Label>
-                        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
-                          {col.numeric ? "Num" : "Text"}
-                        </span>
+                {validationError ? (
+                  <Alert variant="destructive" className="py-2">
+                    <AlertDescription>{validationError}</AlertDescription>
+                  </Alert>
+                ) : null}
+
+                <div className="space-y-4">
+                  {rowLines.map((row, rowIndex) => (
+                    <div
+                      key={rowIndex}
+                      className="rounded-xl border border-border/70 bg-surface/30 p-4"
+                    >
+                      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Row {rowIndex + 1}
+                      </p>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        {format.columns.map((col) => (
+                          <div key={col.key} className="space-y-1.5">
+                            <Label className="text-xs font-medium">{col.label}</Label>
+                            <Input
+                              type={col.numeric ? "number" : "text"}
+                              step={col.numeric ? "any" : undefined}
+                              value={row[col.key] ?? ""}
+                              onChange={(e) =>
+                                setRowLines((prev) =>
+                                  prev.map((r, i) =>
+                                    i === rowIndex
+                                      ? { ...r, [col.key]: e.target.value }
+                                      : r,
+                                  ),
+                                )
+                              }
+                              className="h-9 text-sm"
+                            />
+                          </div>
+                        ))}
                       </div>
-                      <Input
-                        id={`col-${col.key}`}
-                        type={col.numeric ? "number" : "text"}
-                        step={col.numeric ? "any" : undefined}
-                        placeholder={
-                          sampleRow &&
-                          sampleRow.values[col.key] !== undefined
-                            ? `e.g. ${sampleRow.values[col.key]}`
-                            : col.numeric
-                              ? "0"
-                              : "Enter value"
-                        }
-                        value={values[col.key] ?? ""}
-                        onChange={(e) =>
-                          setValues((prev) => ({
-                            ...prev,
-                            [col.key]: e.target.value,
-                          }))
-                        }
-                        className="h-9 border-border/80 bg-surface/35 text-sm"
-                      />
+                      {rowLines.length > 1 ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="mt-2 h-8 text-xs"
+                          onClick={() =>
+                            setRowLines((prev) =>
+                              prev.filter((_, i) => i !== rowIndex),
+                            )
+                          }
+                        >
+                          Remove row
+                        </Button>
+                      ) : null}
                     </div>
                   ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => setRowLines((prev) => [...prev, {}])}
+                  >
+                    Add another row
+                  </Button>
                 </div>
+
+                {numericTotals.length > 0 ? (
+                  <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 text-sm dark:border-emerald-400/35 dark:bg-emerald-500/12">
+                    <p className="mb-2 font-semibold text-emerald-900 dark:text-emerald-200">
+                      Auto column totals
+                    </p>
+                    <ul className="grid gap-1 sm:grid-cols-2">
+                      {numericTotals.map((t) => (
+                        <li
+                          key={t.key}
+                          className="tabular-nums text-emerald-800 dark:text-emerald-300"
+                        >
+                          {t.label}: {t.total.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
 
                 <div className="grid gap-4 border-t border-border/60 pt-5 sm:grid-cols-2">
                   <div className="space-y-1.5 sm:col-span-2">

@@ -137,7 +137,7 @@ export function ModuleWorkspaceHero({
             <div className="absolute inset-0 bg-gradient-to-r from-card via-card/20 to-transparent lg:from-[color-mix(in_oklch,var(--card)_88%,transparent)]" />
             <div
               className={cn(
-                "absolute inset-0 opacity-25 mix-blend-multiply",
+                "absolute inset-0 opacity-25 mix-blend-multiply dark:opacity-15 dark:mix-blend-screen",
                 accent.bg,
               )}
             />

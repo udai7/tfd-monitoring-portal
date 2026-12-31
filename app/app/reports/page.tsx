@@ -15,7 +15,21 @@ import {
 } from "lucide-react";
 import { SummaryStatTile } from "@/components/SummaryStatTile";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -25,6 +39,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ChartPanel } from "@/components/charts/ChartPanel";
+import { PeriodComparisonChart } from "@/components/charts/PeriodComparisonChart";
+import { StackedCompositionChart } from "@/components/charts/StackedCompositionChart";
+import { VarianceBarChart } from "@/components/charts/VarianceBarChart";
+import {
+  compositionSegments,
+  districtVariance,
+  periodComparisonSeries,
+  stackedCompositionByDistrict,
+} from "@/lib/analytics";
+import type { ModuleId } from "@/lib/types";
+import { DISTRICTS } from "@/lib/hierarchy";
 import { FORMATS, MODULES } from "@/lib/formats";
 import {
   exportFormat,
@@ -40,6 +66,31 @@ export default function ReportsPage() {
   const [period, setPeriod] = useState("monthly");
   const [query, setQuery] = useState("");
   const [note, setNote] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("all");
+  const [monthFilter, setMonthFilter] = useState("June");
+  const [moduleFilter, setModuleFilter] = useState("all");
+  const compareMode = useMemo(() => {
+    if (period === "monthly") return "mom" as const;
+    if (period === "quarterly") return "qoq" as const;
+    return "yoy" as const;
+  }, [period]);
+
+  const chartModule =
+    moduleFilter !== "all" ? (moduleFilter as ModuleId) : undefined;
+  const stackModule: ModuleId =
+    chartModule && compositionSegments(chartModule)
+      ? chartModule
+      : "plantation";
+
+  const variance = useMemo(() => districtVariance(chartModule), [chartModule]);
+  const periodData = useMemo(
+    () => periodComparisonSeries(compareMode, chartModule),
+    [compareMode, chartModule],
+  );
+  const stacked = useMemo(
+    () => stackedCompositionByDistrict(stackModule, "district"),
+    [stackModule],
+  );
 
   function runExport(
     format: (typeof FORMATS)[number],
@@ -59,15 +110,17 @@ export default function ReportsPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return FORMATS;
-    return FORMATS.filter(
-      (f) =>
+    return FORMATS.filter((f) => {
+      if (moduleFilter !== "all" && f.module !== moduleFilter) return false;
+      if (!q) return true;
+      return (
         f.code.toLowerCase().includes(q) ||
         f.title.toLowerCase().includes(q) ||
         f.module.toLowerCase().includes(q) ||
-        (MODULE_NAME[f.module]?.toLowerCase().includes(q) ?? false),
-    );
-  }, [query]);
+        (MODULE_NAME[f.module]?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [query, moduleFilter]);
 
   const monthlyCount = FORMATS.filter((f) =>
     f.period.toLowerCase().includes("monthly"),
@@ -205,6 +258,85 @@ export default function ReportsPage() {
           {filtered.length} {filtered.length === 1 ? "format" : "formats"} ·{" "}
           <span className="capitalize">{period}</span> pack
         </p>
+      </div>
+
+      <Card className="border-border/80 shadow-2xs">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Comparison & variance</CardTitle>
+          <CardDescription className="text-xs">
+            Filters apply to the export catalogue; charts use statewide demo aggregates for{" "}
+            {monthFilter} {districtFilter === "all" ? "" : `· ${districtFilter}`}.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            <Select value={districtFilter} onValueChange={setDistrictFilter}>
+              <SelectTrigger className="h-9 w-[160px]">
+                <SelectValue placeholder="District" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All districts</SelectItem>
+                {DISTRICTS.map((d) => (
+                  <SelectItem key={d.id} value={d.name}>
+                    {d.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={monthFilter} onValueChange={setMonthFilter}>
+              <SelectTrigger className="h-9 w-[120px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {["Apr", "May", "June", "Jul", "Aug", "Sep"].map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {m}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={moduleFilter} onValueChange={setModuleFilter}>
+              <SelectTrigger className="h-9 w-[160px]">
+                <SelectValue placeholder="Module" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All modules</SelectItem>
+                {MODULES.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <VarianceBarChart data={variance} />
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <ChartPanel
+          title={
+            compareMode === "mom"
+              ? "Month-on-month comparison"
+              : compareMode === "qoq"
+                ? "Quarter-on-quarter comparison"
+                : "Year-on-year comparison"
+          }
+          description={`Synced with ${period} pack selection · module: ${
+            moduleFilter === "all" ? "Plantation (default)" : MODULE_NAME[moduleFilter as ModuleId]
+          }`}
+        >
+          <PeriodComparisonChart data={periodData} mode={compareMode} />
+        </ChartPanel>
+
+        {stacked ? (
+          <ChartPanel
+            title="District composition (stacked)"
+            description="Sub-category breakdown of achieved physicals for the selected module."
+          >
+            <StackedCompositionChart data={stacked} className="h-[300px]" />
+          </ChartPanel>
+        ) : null}
       </div>
 
       {/* Subtle Export Feedback */}

@@ -7,10 +7,8 @@ import {
   FileSpreadsheet,
   FileText,
   FolderOpen,
-  Info,
   Map,
   Search,
-  X,
 } from "lucide-react";
 import { AccentIcon } from "@/components/AccentIcon";
 import { KindBadge } from "@/components/KindBadge";
@@ -26,7 +24,23 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DOCUMENTS } from "@/lib/docs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { DISTRICTS } from "@/lib/hierarchy";
+import type { DocItem } from "@/lib/types";
+import { usePortalStore } from "@/lib/store";
 import { getFileKindAccent, KIND_FILTER_ACTIVE } from "@/lib/file-kind-accent";
 import { cn } from "@/lib/utils";
 
@@ -54,16 +68,22 @@ function KindIcon({ kind }: { kind: string }) {
 }
 
 export default function DocumentsPage() {
+  const { documents, uploadDocument } = usePortalStore();
   const [kindFilter, setKindFilter] = useState<(typeof KINDS)[number]>("all");
   const [query, setQuery] = useState("");
-  const [previewNote, setPreviewNote] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("all");
+  const [yearFilter, setYearFilter] = useState("all");
+  const [previewDoc, setPreviewDoc] = useState<DocItem | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return DOCUMENTS.filter((d) => {
+    return documents.filter((d) => {
       if (kindFilter !== "all" && d.kind.toUpperCase() !== kindFilter) {
         return false;
       }
+      if (districtFilter !== "all" && d.district !== districtFilter) return false;
+      if (yearFilter !== "all" && d.year !== yearFilter) return false;
       if (!q) return true;
       return (
         d.name.toLowerCase().includes(q) ||
@@ -72,12 +92,12 @@ export default function DocumentsPage() {
         d.period.toLowerCase().includes(q)
       );
     });
-  }, [query, kindFilter]);
+  }, [query, kindFilter, districtFilter, yearFilter, documents]);
 
   const summary = [
     {
       label: "Total files",
-      value: DOCUMENTS.length,
+      value: documents.length,
       sub: "Indexed attachments",
       icon: FolderOpen,
       accent: {
@@ -88,7 +108,7 @@ export default function DocumentsPage() {
     },
     {
       label: "PDF & sheets",
-      value: DOCUMENTS.filter((d) => d.kind === "PDF" || d.kind === "XLSX")
+      value: documents.filter((d) => d.kind === "PDF" || d.kind === "XLSX")
         .length,
       sub: "Returns & registers",
       icon: FileText,
@@ -100,7 +120,7 @@ export default function DocumentsPage() {
     },
     {
       label: "Field photos",
-      value: DOCUMENTS.filter((d) => d.kind === "JPG").length,
+      value: documents.filter((d) => d.kind === "JPG").length,
       sub: "Geo-tagged evidence",
       icon: FileImage,
       accent: {
@@ -111,7 +131,7 @@ export default function DocumentsPage() {
     },
     {
       label: "Maps & KML",
-      value: DOCUMENTS.filter((d) => d.kind === "KML").length,
+      value: documents.filter((d) => d.kind === "KML").length,
       sub: "Boundary overlays",
       icon: Map,
       accent: {
@@ -174,8 +194,8 @@ export default function DocumentsPage() {
             {KINDS.map((kind) => {
               const count =
                 kind === "all"
-                  ? DOCUMENTS.length
-                  : DOCUMENTS.filter((d) => d.kind.toUpperCase() === kind).length;
+                  ? documents.length
+                  : documents.filter((d) => d.kind.toUpperCase() === kind).length;
               return (
                 <TabsTrigger
                   key={kind}
@@ -194,28 +214,37 @@ export default function DocumentsPage() {
           </TabsList>
         </Tabs>
 
-        <p className="text-xs font-medium tabular-nums text-muted-foreground">
-          Showing {filtered.length} of {DOCUMENTS.length} files
-        </p>
-      </div>
-
-      {/* Subtle Preview Feedback */}
-      {previewNote && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-4 py-3 text-xs text-foreground">
-          <div className="flex items-center gap-2.5">
-            <Info className="size-4 shrink-0 text-primary" />
-            <span>{previewNote}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPreviewNote("")}
-            aria-label="Dismiss notice"
-            className="rounded-md p-1 text-muted-foreground hover:bg-emerald-100/70 hover:text-foreground"
-          >
-            <X className="size-3.5" />
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={districtFilter} onValueChange={setDistrictFilter}>
+            <SelectTrigger className="h-9 w-[140px]">
+              <SelectValue placeholder="District" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All districts</SelectItem>
+              {DISTRICTS.map((d) => (
+                <SelectItem key={d.id} value={d.name}>
+                  {d.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={yearFilter} onValueChange={setYearFilter}>
+            <SelectTrigger className="h-9 w-[100px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All years</SelectItem>
+              <SelectItem value="2026">2026</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button type="button" size="sm" onClick={() => setUploadOpen(true)}>
+            Upload
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            {filtered.length} / {documents.length}
+          </span>
         </div>
-      )}
+      </div>
 
       {/* Refined Repository Table */}
       <div
@@ -276,11 +305,7 @@ export default function DocumentsPage() {
                     variant="outline"
                     size="xs"
                     className="h-7 rounded-full border-border/80 bg-background px-2.5 text-xs font-medium"
-                    onClick={() =>
-                      setPreviewNote(
-                        `Previewing "${doc.name}" (${doc.kind}, ${doc.size}) from ${doc.office} — file download is disabled in this preview.`,
-                      )
-                    }
+                    onClick={() => setPreviewDoc(doc)}
                   >
                     <Eye className="mr-1 size-3 text-primary" />
                     Inspect
@@ -301,6 +326,54 @@ export default function DocumentsPage() {
           </TableBody>
         </Table>
       </div>
+
+      <Dialog open={!!previewDoc} onOpenChange={(o) => !o && setPreviewDoc(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{previewDoc?.name}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {previewDoc?.kind} · {previewDoc?.office} · {previewDoc?.period}
+          </p>
+          <p className="rounded-lg bg-muted p-4 text-sm">
+            {previewDoc?.previewText ??
+              "Document preview placeholder for indexed departmental files."}
+          </p>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Upload document</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label htmlFor="doc-upload">Select file</Label>
+            <Input
+              id="doc-upload"
+              type="file"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                uploadDocument({
+                  name: f.name,
+                  kind: f.name.endsWith(".pdf")
+                    ? "PDF"
+                    : f.name.endsWith(".kml")
+                      ? "KML"
+                      : "XLSX",
+                  office: "Field upload",
+                  period: "June 2026",
+                  size: `${Math.ceil(f.size / 1024)} KB`,
+                  year: "2026",
+                  month: "June",
+                });
+                setUploadOpen(false);
+              }}
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

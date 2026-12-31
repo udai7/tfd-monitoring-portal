@@ -44,6 +44,13 @@ export const STATUS_ACCENT: Record<SubmissionStatus, StatusAccent> = {
     iconBg: "bg-amber-100",
     iconBorder: "border-amber-200",
   },
+  rejected: {
+    stripe: "border-l-red-600",
+    tabActive: "data-[state=active]:bg-red-600 data-[state=active]:text-white",
+    icon: "text-red-700",
+    iconBg: "bg-red-100",
+    iconBorder: "border-red-200",
+  },
   nil: {
     stripe: "border-l-zinc-400",
     tabActive: "data-[state=active]:bg-zinc-600 data-[state=active]:text-white",

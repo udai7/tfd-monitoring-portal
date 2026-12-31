@@ -38,6 +38,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuth } from "@/lib/auth";
 import { MODULES } from "@/lib/formats";
 import { ROLE_LABEL } from "@/lib/hierarchy";
@@ -47,9 +48,11 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { href: "/app", label: "Dashboard", icon: LayoutDashboard },
   { href: "/app/approvals", label: "Approvals", icon: ClipboardCheck },
+  { href: "/app/schemes", label: "Schemes", icon: Trees },
   { href: "/app/reports", label: "Reports", icon: FileStack },
   { href: "/app/documents", label: "Documents", icon: FolderOpen },
   { href: "/app/notifications", label: "Notices", icon: Bell },
+  { href: "/app/audit-log", label: "Audit log", icon: ShieldCheck },
 ];
 
 function initials(name: string) {
@@ -83,7 +86,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pendingCount = pendingFor(user).length;
 
   const sidebarContent = (
-    <div className="flex h-full min-h-0 flex-col bg-gradient-to-b from-sidebar via-sidebar to-emerald-50/40 text-sidebar-foreground">
+    <div className="flex h-full min-h-0 flex-col bg-gradient-to-b from-sidebar via-sidebar to-emerald-50/40 text-sidebar-foreground dark:to-sidebar">
       {/* Brand Header */}
       <div className="relative shrink-0 border-b border-sidebar-border px-5 pb-4 pt-4">
         <span
@@ -295,6 +298,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle />
+
             <Button
               asChild
               variant="outline"

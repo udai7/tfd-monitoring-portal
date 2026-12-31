@@ -34,7 +34,7 @@ import { ROLE_LABEL } from "@/lib/hierarchy";
 import { getJurisdictionTierAccent } from "@/lib/jurisdiction-accent";
 import { getRoleAccent } from "@/lib/role-accent";
 import { getStatusAccent } from "@/lib/status-accent";
-import { pendingFor, submissionsFor } from "@/lib/submissions";
+import { usePortalStore } from "@/lib/store";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -78,6 +78,8 @@ const TIER_ICON: Record<string, typeof Landmark> = {
 
 export default function ProfilePage() {
   const { user } = useAuth();
+  const { submissionsForUser, pendingForUser, notificationPrefs, setNotificationPrefs } =
+    usePortalStore();
   if (!user) return null;
 
   const roleAccent = getRoleAccent(user.role);
@@ -89,8 +91,8 @@ export default function ProfilePage() {
     .slice(0, 2)
     .toUpperCase();
 
-  const all = submissionsFor(user);
-  const pending = pendingFor(user);
+  const all = submissionsForUser(user);
+  const pending = pendingForUser(user);
   const cleared = all.filter(
     (s) => s.status === "approved" || s.status === "nil",
   ).length;
@@ -446,6 +448,47 @@ export default function ProfilePage() {
           </Card>
         </div>
       </div>
+
+      <Card className="border-border/80 shadow-2xs">
+        <CardHeader>
+          <CardTitle className="text-lg">Notification preferences</CardTitle>
+          <CardDescription className="text-xs">
+            Email/SMS toggles are placeholders until messaging integrations are live.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              ["deadlineReminders", "Deadline reminders"],
+              ["approvalAlerts", "Approval alerts"],
+              ["email", "Email notifications"],
+              ["sms", "SMS notifications"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={notificationPrefs[key]}
+                onChange={(e) =>
+                  setNotificationPrefs({ [key]: e.target.checked })
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </CardContent>
+      </Card>
+
+      {user.role === "pccf" ? (
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href="/app/admin/users">User management</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/app/admin/master-data">Master data</Link>
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

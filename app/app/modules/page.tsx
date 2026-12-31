@@ -65,7 +65,7 @@ export default function AppModulesPage() {
       <section className="relative overflow-hidden rounded-3xl border border-border/80 bg-card px-6 py-8 shadow-[0_24px_60px_-28px_rgba(21,128,61,0.22)] sm:px-9 sm:py-10">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_0%_0%,oklch(0.94_0.04_152),transparent_55%),radial-gradient(ellipse_70%_50%_at_100%_100%,oklch(0.93_0.03_220),transparent_50%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_0%_0%,oklch(0.94_0.04_152),transparent_55%),radial-gradient(ellipse_70%_50%_at_100%_100%,oklch(0.93_0.03_220),transparent_50%)] dark:opacity-15"
         />
         <div
           aria-hidden

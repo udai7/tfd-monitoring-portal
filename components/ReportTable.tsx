@@ -108,18 +108,18 @@ export function ReportTable({
               <TableRow
                 key={`${row.district}-${row.office}-${i}`}
                 className={cn(
-                  "transition-colors hover:bg-emerald-50/40",
+                  "transition-colors hover:bg-emerald-50/40 dark:hover:bg-emerald-500/10",
                   row.total &&
-                    "bg-emerald-50/70 font-semibold hover:bg-emerald-50",
+                    "bg-emerald-50/70 font-semibold hover:bg-emerald-50 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/20",
                   row.grand &&
-                    "bg-emerald-100/70 font-bold hover:bg-emerald-100/80",
+                    "bg-emerald-100/70 font-bold hover:bg-emerald-100/80 dark:bg-emerald-500/25 dark:hover:bg-emerald-500/30",
                 )}
               >
                 <TableCell
                   className={cn(
                     "sticky-col whitespace-nowrap px-4 py-3 font-medium text-foreground",
-                    row.total && "bg-emerald-50",
-                    row.grand && "bg-emerald-100/90",
+                    row.total && "bg-emerald-50 dark:bg-[#0d221c]",
+                    row.grand && "bg-emerald-100/90 dark:bg-[#0f2c23]",
                   )}
                 >
                   {row.district}

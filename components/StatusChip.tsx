@@ -20,6 +20,7 @@ const TONE: Record<SubmissionStatus, string> = {
   resubmitted: "border-amber-200 bg-amber-50 text-amber-900",
   nil: "border-zinc-200 bg-zinc-50 text-zinc-700",
   approved: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  rejected: "border-red-200 bg-red-50 text-red-800",
 };
 
 const ICON: Record<SubmissionStatus, typeof Clock3> = {
@@ -30,6 +31,7 @@ const ICON: Record<SubmissionStatus, typeof Clock3> = {
   resubmitted: RefreshCw,
   nil: MinusCircle,
   approved: CheckCircle2,
+  rejected: RotateCcw,
 };
 
 const ICON_TONE: Record<SubmissionStatus, string> = {
@@ -40,6 +42,7 @@ const ICON_TONE: Record<SubmissionStatus, string> = {
   resubmitted: "text-amber-700",
   nil: "text-zinc-500",
   approved: "text-emerald-600",
+  rejected: "text-red-600",
 };
 
 export function StatusChip({ status }: { status: SubmissionStatus }) {

@@ -191,5 +191,7 @@ export function statusLabel(status: SubmissionStatus) {
       return "Nil return";
     case "approved":
       return "Approved";
+    case "rejected":
+      return "Rejected";
   }
 }

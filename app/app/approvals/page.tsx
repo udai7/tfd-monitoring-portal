@@ -30,7 +30,12 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
 import { getFormat } from "@/lib/formats";
-import { statusLabel, submissionsFor } from "@/lib/submissions";
+import { MatrixHeatmap } from "@/components/charts/MatrixHeatmap";
+import { ClearanceFunnelChart } from "@/components/charts/ClearanceFunnelChart";
+import { approvalBottleneck } from "@/lib/analytics";
+import { statusLabel } from "@/lib/submissions";
+import { usePortalStore } from "@/lib/store";
+import { ROLE_LABEL } from "@/lib/hierarchy";
 import { getStatusAccent } from "@/lib/status-accent";
 import type { Submission, SubmissionStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -43,6 +48,7 @@ const FILTERS: Array<SubmissionStatus | "all"> = [
   "nil",
   "approved",
   "not_submitted",
+  "rejected",
 ];
 
 export default function ApprovalsPage() {
@@ -50,22 +56,24 @@ export default function ApprovalsPage() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [overrides, setOverrides] = useState<Record<string, SubmissionStatus>>(
-    {},
-  );
+  const {
+    submissionsForUser,
+    clearSubmission,
+    returnSubmission,
+    rejectSubmission,
+    resubmitSubmission,
+    submissions,
+  } = usePortalStore();
   const [dialogTarget, setDialogTarget] = useState<{
     item: Submission;
-    mode: "clear" | "return";
+    mode: "clear" | "return" | "reject";
   } | null>(null);
   const [remarks, setRemarks] = useState("");
 
   const rows = useMemo(() => {
     if (!user) return [];
-    return submissionsFor(user).map((r) => ({
-      ...r,
-      status: overrides[r.id] ?? r.status,
-    }));
-  }, [user, overrides]);
+    return submissionsForUser(user);
+  }, [user, submissionsForUser]);
 
   const visible = useMemo(() => {
     const byStatus =
@@ -83,13 +91,18 @@ export default function ApprovalsPage() {
   }, [rows, filter, query]);
 
   function confirmAction() {
-    if (!dialogTarget) return;
-    const nextStatus: SubmissionStatus =
-      dialogTarget.mode === "clear" ? "approved" : "returned";
-    setOverrides((prev) => ({ ...prev, [dialogTarget.item.id]: nextStatus }));
+    if (!dialogTarget || !user) return;
+    const { item, mode } = dialogTarget;
+    if (mode === "clear") clearSubmission(item.id, user, remarks);
+    else if (mode === "return") returnSubmission(item.id, user, remarks);
+    else rejectSubmission(item.id, user, remarks);
     setDialogTarget(null);
     setRemarks("");
   }
+
+  const bottleneck = useMemo(() => approvalBottleneck(submissions), [submissions]);
+  const districts = [...new Set(bottleneck.map((b) => b.district))];
+  const tiers = ["range", "sdfo", "dfo", "pccf"] as const;
 
   const summary = [
     {
@@ -186,7 +199,74 @@ export default function ApprovalsPage() {
         ))}
       </section>
 
-      {/* Minimal Filter Strip */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-2xs">
+          <p className="mb-1 text-sm font-semibold">Approval bottleneck heatmap</p>
+          <p className="mb-4 text-xs text-muted-foreground">
+            Average days pending by district and clearance tier
+          </p>
+          <MatrixHeatmap
+            rows={districts}
+            cols={tiers.map((t) => ROLE_LABEL[t])}
+            max={14}
+            values={bottleneck.map((b) => ({
+              row: b.district,
+              col: ROLE_LABEL[b.tier],
+              value: b.days,
+              hint: `${b.count} items at tier`,
+            }))}
+          />
+        </div>
+        <div className="flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-2xs">
+          <div>
+            <p className="mb-1 text-sm font-semibold">Clearance pipeline</p>
+            <p className="mb-4 text-xs text-muted-foreground">
+              Five-tier sequential clearance volume and status distribution
+            </p>
+            <ClearanceFunnelChart
+              submissions={submissions}
+              chartHeightClass="h-[290px]"
+            />
+          </div>
+
+          <div className="mt-5 grid grid-cols-3 divide-x divide-border/70 overflow-hidden rounded-xl border border-border/70 bg-surface/40">
+            <div className="px-3 py-2.5 text-center">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                Beat → PCCF rate
+              </p>
+              <p className="display mt-0.5 text-base font-semibold tabular-nums text-emerald-700">
+                {Math.round(
+                  (rows.filter((r) => r.status === "approved").length /
+                    Math.max(1, rows.length)) *
+                    100,
+                )}
+                %
+              </p>
+            </div>
+            <div className="px-3 py-2.5 text-center">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                In-flight queue
+              </p>
+              <p className="display mt-0.5 text-base font-semibold tabular-nums text-sky-700">
+                {
+                  rows.filter(
+                    (r) => r.status === "pending" || r.status === "resubmitted",
+                  ).length
+                }
+              </p>
+            </div>
+            <div className="px-3 py-2.5 text-center">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                Needs correction
+              </p>
+              <p className="display mt-0.5 text-base font-semibold tabular-nums text-rose-700">
+                {rows.filter((r) => r.status === "returned").length}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <Tabs
         value={filter}
         onValueChange={(v) => setFilter(v as (typeof FILTERS)[number])}
@@ -317,6 +397,35 @@ export default function ApprovalsPage() {
                         <RotateCcw className="mr-1 size-3" />
                         Return
                       </Button>
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 rounded-full border-red-200 px-3 text-xs text-red-700 hover:bg-red-50"
+                        onClick={() =>
+                          setDialogTarget({ item, mode: "reject" })
+                        }
+                      >
+                        Reject
+                      </Button>
+
+                      {user?.role === "beat" && item.status === "returned" ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-8 rounded-full px-3 text-xs"
+                          onClick={() => {
+                            if (user)
+                              resubmitSubmission(
+                                item.id,
+                                user,
+                                "Corrected per Range remarks",
+                              );
+                          }}
+                        >
+                          Resubmit
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -371,7 +480,9 @@ export default function ApprovalsPage() {
             <DialogTitle className="display text-xl">
               {dialogTarget?.mode === "clear"
                 ? "Clear submission forward"
-                : "Return for correction"}
+                : dialogTarget?.mode === "return"
+                  ? "Return for correction"
+                  : "Reject submission"}
             </DialogTitle>
             <DialogDescription>
               {dialogTarget?.item.office} · {dialogTarget?.item.period}
@@ -402,13 +513,15 @@ export default function ApprovalsPage() {
             <Button
               onClick={confirmAction}
               variant={
-                dialogTarget?.mode === "return" ? "destructive" : "default"
+                dialogTarget?.mode === "clear" ? "default" : "destructive"
               }
               className="rounded-full"
             >
               {dialogTarget?.mode === "clear"
                 ? "Confirm clearance"
-                : "Send back"}
+                : dialogTarget?.mode === "return"
+                  ? "Send back"
+                  : "Confirm reject"}
             </Button>
           </DialogFooter>
         </DialogContent>
