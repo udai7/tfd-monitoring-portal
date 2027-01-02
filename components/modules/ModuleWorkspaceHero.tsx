@@ -1,13 +1,20 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, CalendarRange, FileEdit, Layers } from "lucide-react";
-import { ModuleAccentIcon } from "@/components/ModuleAccentIcon";
+import {
+  ArrowLeft,
+  CalendarRange,
+  FileEdit,
+  Layers,
+  Pencil,
+  Plus,
+} from "lucide-react";
+import { AccentIcon } from "@/components/AccentIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ModuleAccent } from "@/lib/module-accent";
 import { getModuleIcon } from "@/lib/module-icons";
 import type { ModuleDomainProfile } from "@/lib/module-profiles";
-import type { ModuleId } from "@/lib/types";
+import type { ModuleDefinition } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function ModuleWorkspaceHero({
@@ -16,24 +23,62 @@ export function ModuleWorkspaceHero({
   formatCount,
   accent,
   firstFormatId,
+  canManage = false,
+  canEnterData = false,
+  onAddForm,
+  onEditModule,
 }: {
-  mod: { id: ModuleId; name: string; blurb: string; image: string };
+  mod: ModuleDefinition;
   profile: ModuleDomainProfile;
   formatCount: number;
   accent: ModuleAccent;
   firstFormatId?: string;
+  canManage?: boolean;
+  canEnterData?: boolean;
+  onAddForm?: () => void;
+  onEditModule?: () => void;
 }) {
-  const ModIcon = getModuleIcon(mod.id);
+  const ModIcon = getModuleIcon(mod.id, mod.iconKey);
 
   return (
     <div className="space-y-3">
-      <Link
-        href="/app/modules"
-        className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1 text-xs font-medium text-muted-foreground shadow-2xs transition-colors hover:text-primary"
-      >
-        <ArrowLeft className="size-3.5" />
-        All modules
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          href="/app/modules"
+          className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1 text-xs font-medium text-muted-foreground shadow-2xs transition-colors hover:text-primary"
+        >
+          <ArrowLeft className="size-3.5" />
+          All modules
+        </Link>
+
+        {canManage ? (
+          <div className="flex items-center gap-2">
+            {onEditModule ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-full text-xs"
+                onClick={onEditModule}
+              >
+                <Pencil className="mr-1.5 size-3" />
+                Edit module
+              </Button>
+            ) : null}
+            {onAddForm ? (
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 rounded-full text-xs font-semibold"
+                onClick={onAddForm}
+              >
+                <Plus className="mr-1.5 size-3.5" />
+                Add input form
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       <div className="relative overflow-hidden rounded-3xl border border-border/80 bg-card shadow-[0_20px_50px_-24px_rgba(21,128,61,0.25)]">
         <div className="grid lg:grid-cols-[1.05fr_0.95fr]">
@@ -52,7 +97,12 @@ export function ModuleWorkspaceHero({
             />
             <div className="relative space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                <ModuleAccentIcon moduleId={mod.id} icon={ModIcon} size="lg" />
+                <AccentIcon
+                  icon={ModIcon}
+                  size="lg"
+                  className={cn(accent.bg, accent.border, accent.icon)}
+                  iconClassName={accent.icon}
+                />
                 <Badge
                   variant="outline"
                   className={cn(
@@ -64,18 +114,23 @@ export function ModuleWorkspaceHero({
                 >
                   {profile.focus}
                 </Badge>
+                {mod.isCustom ? (
+                  <Badge className="rounded-full bg-emerald-600 text-[10px] font-semibold text-white hover:bg-emerald-600">
+                    Custom module
+                  </Badge>
+                ) : null}
                 <Badge
                   variant="outline"
                   className="rounded-full border-border/80 bg-card/90 text-[10px] font-medium text-muted-foreground"
                 >
                   <Layers className="mr-1 size-3" />
-                  {formatCount} {formatCount === 1 ? "format" : "formats"}
+                  {formatCount} {formatCount === 1 ? "form" : "forms"}
                 </Badge>
               </div>
 
               <div>
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  {mod.id.replace(/_/g, " ")} · June 2026 cycle
+                  {mod.id.replace(/[-_]/g, " ")} · June 2026 cycle
                 </p>
                 <h1 className="display mt-1 text-3xl font-semibold tracking-tight text-foreground sm:text-[2.35rem] sm:leading-tight">
                   {mod.name}
@@ -89,23 +144,25 @@ export function ModuleWorkspaceHero({
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {firstFormatId ? (
                   <>
+                    {canEnterData ? (
+                      <Button
+                        asChild
+                        size="sm"
+                        className="h-9 rounded-full px-4 text-xs font-semibold shadow-2xs"
+                      >
+                        <Link href={`/app/formats/${firstFormatId}/entry`}>
+                          <FileEdit className="mr-1.5 size-3.5" />
+                          New entry
+                        </Link>
+                      </Button>
+                    ) : null}
                     <Button
                       asChild
-                      size="sm"
-                      className="h-9 rounded-full px-4 text-xs font-semibold shadow-2xs"
-                    >
-                      <Link href={`/app/formats/${firstFormatId}/entry`}>
-                        <FileEdit className="mr-1.5 size-3.5" />
-                        New entry
-                      </Link>
-                    </Button>
-                    <Button
-                      asChild
-                      variant="outline"
+                      variant={canEnterData ? "outline" : "default"}
                       size="sm"
                       className={cn(
-                        "h-9 rounded-full border-border/80 bg-card/90 px-4 text-xs font-medium",
-                        accent.border,
+                        "h-9 rounded-full px-4 text-xs font-medium",
+                        canEnterData && cn("border-border/80 bg-card/90", accent.border),
                       )}
                     >
                       <Link href={`/app/formats/${firstFormatId}`}>
@@ -149,8 +206,7 @@ export function ModuleWorkspaceHero({
             >
               <p className={cn("font-semibold", accent.icon)}>Field desk</p>
               <p className="mt-1 leading-snug text-muted-foreground">
-                Preview tables, submit returns, and verify checklist items for
-                this division.
+                Preview tables, configure custom input forms, and submit Beat returns.
               </p>
             </div>
           </div>

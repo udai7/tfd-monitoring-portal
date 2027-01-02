@@ -25,9 +25,10 @@ import type { Role } from "@/lib/types";
 export default function LoginPage() {
   const { login } = useAuth();
   const router = useRouter();
-  const [role, setRole] = useState<Role>("dfo");
+  const [role, setRole] = useState<Role>("pccf");
   const [password, setPassword] = useState("forest");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const selectedUser = DEMO_USERS.find((u) => u.role === role);
 
@@ -37,6 +38,7 @@ export default function LoginPage() {
       setError("Use the demo password: forest");
       return;
     }
+    setSubmitting(true);
     login(role);
     router.push("/app");
   }
@@ -184,10 +186,17 @@ export default function LoginPage() {
                   <Button
                     type="submit"
                     size="lg"
+                    loading={submitting}
                     className="h-11 w-full rounded-md bg-[var(--gov-navy)] text-sm font-semibold hover:bg-[var(--gov-navy-700)]"
                   >
-                    Sign in to workspace
-                    <ArrowRight className="ml-2 size-4" />
+                    {submitting ? (
+                      "Opening workspace…"
+                    ) : (
+                      <>
+                        Sign in to workspace
+                        <ArrowRight className="ml-2 size-4" />
+                      </>
+                    )}
                   </Button>
                 </form>
               </div>

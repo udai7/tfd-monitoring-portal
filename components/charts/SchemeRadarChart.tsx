@@ -22,6 +22,8 @@ const SCHEME_COLORS = [
   "#f59e0b",
   "#f43f5e",
   "#06b6d4",
+  "#65a30d",
+  "#4f46e5",
 ];
 
 /** One row per scheme for overlaid radar; recharts wants wide rows — transform per metric. */

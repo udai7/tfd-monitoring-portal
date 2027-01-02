@@ -17,27 +17,27 @@ const STEPS = [
   {
     role: "Tier 1",
     title: "Beat Forest Office",
-    text: "The beat prepares the monthly return or a formal nil return, attaching photographs or field maps where the format asks for evidence.",
+    text: "After a senior officer publishes a scheme and attaches modules with custom input forms, the Beat office fills out the required data or files a formal nil return with evidence.",
   },
   {
     role: "Tier 2",
     title: "Range Officer",
-    text: "The Range Officer reviews entries, clears them forward, returns them for correction, or rejects with remarks. Every action stays on the audit trail.",
+    text: "The Range Officer verifies entries from the Beat, returns them for correction, rejects with remarks, or forwards verified submissions to the DFO.",
   },
   {
     role: "Tier 3",
-    title: "SDFO",
-    text: "Subdivision totals move up only after Range clearance, ensuring no unverified beat data enters subdivision summaries.",
+    title: "DFO",
+    text: "Divisional compilation is reviewed against scheme targets. If accepted by the DFO, the submission moves to the SDFO for sub-divisional verification.",
   },
   {
     role: "Tier 4",
-    title: "DFO",
-    text: "District compilation is checked against subdivision submissions and annual physical/financial targets.",
+    title: "SDFO",
+    text: "The Sub-Divisional Forest Officer checks accepted returns against field realities before escalating to State headquarters.",
   },
   {
     role: "Tier 5",
-    title: "PCCF / State Authority",
-    text: "A return is marked finally approved only after every earlier office in the chain has cleared it.",
+    title: "State / PCCF Authority",
+    text: "A return is marked finally approved only after every earlier office in the chain (Beat → Range → DFO → SDFO) has cleared it.",
   },
 ];
 

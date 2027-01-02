@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { LogIn } from "lucide-react";
+import { LinkSpinner } from "@/components/LinkSpinner";
 import { StateEmblem, TripuraLogo } from "@/components/public/gov-icons";
 import { SiteFooter } from "@/components/public/SiteFooter";
 import { GovContainer, TricolorStrip } from "@/components/public/gov-ui";
@@ -53,7 +54,10 @@ export function PublicShell({ children }: { children: ReactNode }) {
               href="/login"
               className="inline-flex h-10 shrink-0 items-center gap-2 rounded-md bg-[var(--gov-navy)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--gov-navy-700)] sm:px-5"
             >
-              <LogIn className="h-4 w-4 shrink-0" />
+              <LinkSpinner
+                className="text-white"
+                fallback={<LogIn className="h-4 w-4 shrink-0" />}
+              />
               Login
             </Link>
           </GovContainer>

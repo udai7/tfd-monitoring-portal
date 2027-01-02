@@ -8,11 +8,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BEATS, RANGES } from "@/lib/hierarchy-tree";
 import { DISTRICTS, OFFICE_COUNTS } from "@/lib/hierarchy";
-import { MODULES } from "@/lib/formats";
 import { useAuth } from "@/lib/auth";
+import { usePortalStore } from "@/lib/store";
+import { useToast } from "@/lib/toast";
 
 export default function MasterDataPage() {
   const { user } = useAuth();
+  const { modules, formats, schemes, submissions, resetDemoData } =
+    usePortalStore();
+  const { notify } = useToast();
   const [importNote, setImportNote] = useState("");
   const [csvPreview, setCsvPreview] = useState("");
 
@@ -72,10 +76,30 @@ export default function MasterDataPage() {
         </ul>
       </Section>
 
-      <Section title="Functional modules">
+      <Section title="Configured modules, forms & schemes">
         <p className="text-sm text-muted-foreground">
-          {MODULES.length} modules configured in the portal catalogue.
+          {modules.length} modules ({modules.filter((m) => m.isCustom).length} custom) ·{" "}
+          {formats.length} input forms ({formats.filter((f) => f.isCustom).length} custom) ·{" "}
+          {schemes.length} schemes · {submissions.length} tracked submissions.
         </p>
+        <div className="pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-full border-rose-200 text-xs text-rose-700 hover:bg-rose-50"
+            onClick={() => {
+              resetDemoData();
+              notify({
+                title: "Demo data reset",
+                description:
+                  "Restored default modules, formats, schemes, and sample submissions.",
+                tone: "info",
+              });
+            }}
+          >
+            Reset demo data to defaults
+          </Button>
+        </div>
       </Section>
 
       <Section title="CSV / Excel migration preview">

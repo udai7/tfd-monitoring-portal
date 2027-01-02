@@ -46,26 +46,45 @@ function getReadyServerSnapshot() {
   return false;
 }
 
-function userFromRole(role: string | null): User | null {
-  if (!role) return null;
-  return DEMO_USERS.find((u) => u.role === role) ?? null;
+function userFromSession(token: string | null): User | null {
+  if (!token) return null;
+  return (
+    DEMO_USERS.find((u) => u.id === token) ??
+    DEMO_USERS.find((u) => u.role === token) ??
+    null
+  );
 }
 
 interface AuthState {
   user: User | null;
+  sessionKey: string | null;
   ready: boolean;
-  login: (role: Role) => void;
+  login: (roleOrUserId: Role | string) => void;
+  switchUser: (roleOrUserId: Role | string) => void;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const role = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  const ready = useSyncExternalStore(subscribeReady, getReadySnapshot, getReadyServerSnapshot);
-  const user = userFromRole(role);
+  const sessionKey = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerSnapshot,
+  );
+  const ready = useSyncExternalStore(
+    subscribeReady,
+    getReadySnapshot,
+    getReadyServerSnapshot,
+  );
+  const user = userFromSession(sessionKey);
 
-  const login = useCallback((next: Role) => {
+  const login = useCallback((next: Role | string) => {
+    localStorage.setItem(KEY, next);
+    emit();
+  }, []);
+
+  const switchUser = useCallback((next: Role | string) => {
     localStorage.setItem(KEY, next);
     emit();
   }, []);
@@ -76,8 +95,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, login, logout }),
-    [user, ready, login, logout],
+    () => ({ user, sessionKey, ready, login, switchUser, logout }),
+    [user, sessionKey, ready, login, switchUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

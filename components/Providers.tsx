@@ -2,11 +2,14 @@
 
 import { AuthProvider } from "@/lib/auth";
 import { PortalStoreProvider } from "@/lib/store";
+import { ToastProvider } from "@/lib/toast";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <AuthProvider>
-      <PortalStoreProvider>{children}</PortalStoreProvider>
-    </AuthProvider>
+    <ToastProvider>
+      <AuthProvider>
+        <PortalStoreProvider>{children}</PortalStoreProvider>
+      </AuthProvider>
+    </ToastProvider>
   );
 }

@@ -20,22 +20,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getNoticeAccent } from "@/lib/notice-accent";
-import { NOTICES } from "@/lib/submissions";
+import { usePortalStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export default function NotificationsPage() {
-  const [readAll, setReadAll] = useState(false);
+  const { notices, markNoticeRead, markAllNoticesRead } = usePortalStore();
   const [tab, setTab] = useState<"all" | "unread">("all");
   const [query, setQuery] = useState("");
 
-  const items = useMemo(
-    () =>
-      NOTICES.map((n) => ({
-        ...n,
-        unread: readAll ? false : n.unread,
-      })),
-    [readAll],
-  );
+  const items = notices;
 
   const unreadCount = items.filter((n) => n.unread).length;
   const readCount = items.length - unreadCount;
@@ -143,7 +136,7 @@ export default function NotificationsPage() {
             size="sm"
             className="h-9 rounded-full border-emerald-200 bg-emerald-50 px-4 text-xs font-medium text-emerald-800 shadow-2xs hover:bg-emerald-100"
             disabled={unreadCount === 0}
-            onClick={() => setReadAll(true)}
+            onClick={() => markAllNoticesRead()}
           >
             <CheckCheck className="mr-1.5 size-3.5 text-emerald-700" />
             Mark all read
@@ -206,6 +199,9 @@ export default function NotificationsPage() {
               <Link
                 key={notice.id}
                 href={notice.href}
+                onClick={() => {
+                  if (notice.unread) markNoticeRead(notice.id);
+                }}
                 className={cn(
                   "group flex flex-col justify-between gap-4 border-l-[3px] p-4 transition-colors hover:bg-surface/45 sm:flex-row sm:items-center sm:px-5 sm:py-4",
                   tone.stripe,

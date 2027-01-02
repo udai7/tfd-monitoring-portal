@@ -1,25 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   Building2,
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
-  FileMinus2,
   FileEdit,
+  FileMinus2,
   FileSpreadsheet,
   MapPin,
   Paperclip,
+  RotateCcw,
   Save,
   Send,
   Sparkles,
+  Trees,
 } from "lucide-react";
 import { AccentIcon } from "@/components/AccentIcon";
+import { LinkSpinner } from "@/components/LinkSpinner";
 import { SummaryStatTile } from "@/components/SummaryStatTile";
+import { WorkflowStepper } from "@/components/WorkflowStepper";
+import {
+  DynamicEntryFields,
+  isFieldRequired,
+} from "@/components/forms/DynamicEntryFields";
+import { StatusChip } from "@/components/StatusChip";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,26 +44,108 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
-import { getFormat } from "@/lib/formats";
+import { ROLE_LABEL } from "@/lib/hierarchy";
 import { usePortalStore } from "@/lib/store";
+import { useToast } from "@/lib/toast";
 
-export default function FormatEntryPage() {
+function FormatEntryContent() {
   const { id } = useParams<{ id: string }>();
-  const format = getFormat(id);
-  const { user } = useAuth();
-  const { saveEntryDraft, submitEntry } = usePortalStore();
-  const [rowLines, setRowLines] = useState<Record<string, string>[]>([{}]);
+  const searchParams = useSearchParams();
+  const submissionId = searchParams.get("submissionId") ?? undefined;
+  const querySchemeId = searchParams.get("schemeId") ?? undefined;
+  const { submissions, hydrated } = usePortalStore();
+  const linkedSub = submissionId
+    ? submissions.find((s) => s.id === submissionId)
+    : undefined;
+
+  return (
+    <FormatEntryFormInner
+      key={`${id}-${submissionId ?? "new"}-${hydrated ? "h" : "s"}`}
+      id={id}
+      submissionId={submissionId}
+      querySchemeId={querySchemeId}
+      initialLinkedSub={linkedSub}
+    />
+  );
+}
+
+function FormatEntryFormInner({
+  id,
+  submissionId,
+  querySchemeId,
+  initialLinkedSub,
+}: {
+  id: string;
+  submissionId?: string;
+  querySchemeId?: string;
+  initialLinkedSub?: import("@/lib/types").Submission;
+}) {
+  const router = useRouter();
+  const { user, switchUser } = useAuth();
+  const { notify } = useToast();
+  const {
+    hydrated,
+    formats,
+    schemes,
+    submissions,
+    users,
+    saveEntryDraft,
+    submitEntry,
+    submitNilReturn,
+  } = usePortalStore();
+
+  const activeUser = user
+    ? (users.find((u) => u.id === user.id || u.role === user.role) ?? user)
+    : null;
+  const beatUser = users.find((u) => u.role === "beat");
+  const rangeUser = users.find((u) => u.role === "range");
+
+  const format = formats.find((f) => f.id === id);
+  const linkedSub = submissionId
+    ? submissions.find((s) => s.id === submissionId)
+    : undefined;
+  const schemeId = querySchemeId ?? linkedSub?.schemeId ?? format?.schemeId;
+  const linkedScheme = schemeId
+    ? schemes.find((s) => s.id === schemeId)
+    : undefined;
+  const attachmentInfo = linkedScheme?.attachedModules.find(
+    (a) => a.formatId === id,
+  );
+  const isBeat = activeUser?.role === "beat";
+  const isSubLockedForBeat = Boolean(
+    linkedSub &&
+      !(
+        linkedSub.currentLevel === "beat" &&
+        (linkedSub.status === "not_submitted" ||
+          linkedSub.status === "draft" ||
+          linkedSub.status === "returned")
+      ),
+  );
+
+  const [rowLines, setRowLines] = useState<Record<string, string>[]>(() =>
+    initialLinkedSub?.rowsData?.length
+      ? initialLinkedSub.rowsData.map((r) => ({ ...r }))
+      : [{}],
+  );
   const [validationError, setValidationError] = useState("");
-  const [remarks, setRemarks] = useState("");
-  const [attachment, setAttachment] = useState("");
+  const [remarks, setRemarks] = useState(() => initialLinkedSub?.remarks ?? "");
+  const [attachment, setAttachment] = useState(
+    () => initialLinkedSub?.attachment ?? "",
+  );
+  const [draftId, setDraftId] = useState<string | undefined>(
+    () => initialLinkedSub?.entryId,
+  );
   const [submitted, setSubmitted] = useState<"return" | "nil" | "draft" | null>(
     null,
   );
+  const [navigatingToRange, setNavigatingToRange] = useState(false);
 
   if (!format) {
     return (
       <div className="rounded-2xl border border-border/80 bg-card p-10 text-center shadow-2xs">
-        <p className="font-medium text-foreground">Format not found.</p>
+        <p className="font-medium text-foreground">
+          {hydrated ? "Format not found." : "Loading form…"}
+        </p>
         <Button asChild variant="outline" className="mt-4 rounded-full">
           <Link href="/app/modules">Back to modules</Link>
         </Button>
@@ -61,7 +153,116 @@ export default function FormatEntryPage() {
     );
   }
 
+  // Only Beat level officers are allowed to enter or submit field data
+  if (!isBeat) {
+    return (
+      <div className="space-y-6">
+        <Link
+          href={`/app/formats/${format.id}`}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+        >
+          <ArrowLeft className="size-3.5" />
+          Back to Format {format.code} report
+        </Link>
+
+        <Alert className="rounded-2xl border-amber-200 bg-amber-50/70 p-6 text-foreground">
+          <ClipboardCheck className="size-4 text-amber-700" />
+          <AlertTitle className="display text-base font-semibold">
+            Data entry is restricted to Beat Officers
+          </AlertTitle>
+          <AlertDescription className="mt-1.5 text-sm text-muted-foreground">
+            You are signed in as{" "}
+            <strong className="text-foreground">
+              {activeUser ? ROLE_LABEL[activeUser.role] : "Senior Officer"}
+            </strong>
+            . Senior officers design forms and review or approve submissions — only Beat Officers enter and submit field data.
+          </AlertDescription>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button asChild size="sm" className="rounded-full">
+              <Link href="/app/approvals">Open Approvals inbox</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm" className="rounded-full bg-card">
+              <Link href={`/app/formats/${format.id}`}>View Format {format.code} table</Link>
+            </Button>
+            {beatUser ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full bg-card"
+                onClick={() => {
+                  switchUser(beatUser.id);
+                  notify({
+                    title: "Switched to Beat Officer",
+                    description: `You can now enter data for Format ${format.code}.`,
+                    tone: "info",
+                  });
+                }}
+              >
+                Switch to Beat Officer
+                <ArrowRight className="ml-1.5 size-3.5" />
+              </Button>
+            ) : null}
+          </div>
+        </Alert>
+      </div>
+    );
+  }
+
+  // Prevent editing already-submitted/approved entries
+  if (isSubLockedForBeat && linkedSub) {
+    return (
+      <div className="space-y-6">
+        <Link
+          href="/app/approvals"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+        >
+          <ArrowLeft className="size-3.5" />
+          Back to My submissions
+        </Link>
+
+        <Alert className="rounded-2xl border-sky-200 bg-sky-50/70 p-6 text-foreground">
+          <CheckCircle2 className="size-4 text-sky-700" />
+          <AlertTitle className="display text-base font-semibold">
+            This submission is locked for editing
+          </AlertTitle>
+          <AlertDescription className="mt-1.5 text-sm text-muted-foreground">
+            Format {format.code} is currently{" "}
+            <strong className="text-foreground">
+              {linkedSub.status === "approved"
+                ? "finally approved"
+                : linkedSub.status === "rejected"
+                  ? "rejected"
+                  : linkedSub.currentLevel !== "done"
+                    ? `pending review at ${ROLE_LABEL[linkedSub.currentLevel]}`
+                    : linkedSub.status}
+            </strong>
+            . You can only edit entries while they are awaiting entry, saved as draft, or returned to Beat for correction.
+          </AlertDescription>
+          <div className="mt-4">
+            <WorkflowStepper
+              currentLevel={linkedSub.currentLevel}
+              status={linkedSub.status}
+            />
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button asChild size="sm" className="rounded-full">
+              <Link href="/app/approvals">View My submissions</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm" className="rounded-full bg-card">
+              <Link href={`/app/formats/${format.id}`}>View table</Link>
+            </Button>
+          </div>
+        </Alert>
+      </div>
+    );
+  }
+
   const sampleRow = format.rows[0] ?? null;
+  const latestReturnStep =
+    linkedSub?.status === "returned"
+      ? [...linkedSub.trail].reverse().find((t) => t.action.toLowerCase().includes("return"))
+      : undefined;
 
   function prefillFromSample() {
     if (!sampleRow) return;
@@ -73,19 +274,26 @@ export default function FormatEntryPage() {
       }
     }
     setRowLines([next]);
+    setValidationError("");
   }
 
   function validateRows(): boolean {
     if (!format) return false;
-    for (const row of rowLines) {
+    for (let rIdx = 0; rIdx < rowLines.length; rIdx++) {
+      const row = rowLines[rIdx]!;
       for (const col of format.columns) {
         const raw = row[col.key]?.trim() ?? "";
-        if (!raw && col.key !== "remarks") {
-          setValidationError(`"${col.label}" is required on every row.`);
+        const required = isFieldRequired(col);
+        if (!raw && required) {
+          setValidationError(
+            `Row ${rIdx + 1}: "${col.label}" is required.`,
+          );
           return false;
         }
         if (col.numeric && raw && Number.isNaN(Number(raw))) {
-          setValidationError(`"${col.label}" must be a valid number.`);
+          setValidationError(
+            `Row ${rIdx + 1}: "${col.label}" must be a valid number.`,
+          );
           return false;
         }
       }
@@ -94,40 +302,93 @@ export default function FormatEntryPage() {
     return true;
   }
 
-  const numericTotals = format
-    ? format.columns
-        .filter((c) => c.numeric)
-        .map((col) => ({
-          key: col.key,
-          label: col.label,
-          total: rowLines.reduce(
-            (sum, row) => sum + (Number(row[col.key]) || 0),
-            0,
-          ),
-        }))
-    : [];
+  const numericTotals = format.columns
+    .filter((c) => c.numeric)
+    .map((col) => ({
+      key: col.key,
+      label: col.label,
+      unit: col.unit,
+      total: rowLines.reduce(
+        (sum, row) => sum + (Number(row[col.key]) || 0),
+        0,
+      ),
+    }));
+
+  function handleSaveDraft() {
+    if (!activeUser || !format) return;
+    const idSaved = saveEntryDraft(
+      {
+        formatId: format.id,
+        submissionId: linkedSub?.id,
+        schemeId: linkedScheme?.id,
+        office: linkedSub?.office ?? activeUser.office,
+        district: linkedSub?.district ?? activeUser.district,
+        period: linkedScheme?.reportingPeriod ?? format.period,
+        rows: rowLines,
+        remarks,
+        attachment,
+      },
+      draftId,
+    );
+    setDraftId(idSaved);
+    setSubmitted("draft");
+    notify({
+      title: "Draft saved",
+      description: `Format ${format.code} draft persisted locally.`,
+      tone: "info",
+    });
+  }
+
+  function handleNilReturn() {
+    if (!activeUser || !format) return;
+    submitNilReturn(format.id, activeUser, remarks, {
+      submissionId: linkedSub?.id,
+      schemeId: linkedScheme?.id,
+    });
+    setSubmitted("nil");
+    notify({
+      title: "Nil return submitted to Range",
+      description: `Format ${format.code} queued for Range Officer verification.`,
+    });
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!user || !format || !validateRows()) return;
-    const draftId = saveEntryDraft({
-      formatId: format.id,
-      office: user.office,
-      district: user.district,
-      period: format.period,
-      rows: rowLines,
-      remarks,
-      attachment,
+    if (!activeUser || !format || !validateRows()) return;
+    const savedDraftId = saveEntryDraft(
+      {
+        formatId: format.id,
+        submissionId: linkedSub?.id,
+        schemeId: linkedScheme?.id,
+        office: linkedSub?.office ?? activeUser.office,
+        district: linkedSub?.district ?? activeUser.district,
+        period: linkedScheme?.reportingPeriod ?? format.period,
+        rows: rowLines,
+        remarks,
+        attachment,
+      },
+      draftId,
+    );
+    setDraftId(savedDraftId);
+    submitEntry(savedDraftId, activeUser, {
+      submissionId: linkedSub?.id,
+      schemeId: linkedScheme?.id,
     });
-    submitEntry(draftId, user);
     setSubmitted("return");
+    notify({
+      title:
+        linkedSub?.status === "returned"
+          ? "Resubmitted to Range Officer"
+          : "Submitted to Range Officer",
+      description: `${linkedScheme ? `${linkedScheme.shortCode} · ` : ""}Format ${format.code} is now waiting at Range desk.`,
+    });
   }
 
   const contextStrip = [
     {
       label: "Reporting office",
-      value: user?.office ?? "Field Office",
-      sub: user?.title ?? "Departmental desk",
+      value: linkedSub?.office ?? activeUser?.office ?? "Field Office",
+      sub: activeUser?.title ?? "Beat desk",
       icon: Building2,
       accent: {
         bg: "bg-emerald-100",
@@ -139,10 +400,10 @@ export default function FormatEntryPage() {
     {
       label: "Jurisdiction",
       value:
-        user?.district === "State"
+        (linkedSub?.district ?? activeUser?.district) === "State"
           ? "Statewide"
-          : (user?.district ?? "District"),
-      sub: user?.range ?? user?.subdivision ?? "Scoped authority",
+          : (linkedSub?.district ?? activeUser?.district ?? "District"),
+      sub: activeUser?.range ?? activeUser?.subdivision ?? "Scoped authority",
       icon: MapPin,
       accent: {
         bg: "bg-sky-100",
@@ -152,7 +413,7 @@ export default function FormatEntryPage() {
     },
     {
       label: "Reporting cycle",
-      value: format.period,
+      value: linkedScheme?.reportingPeriod ?? format.period,
       sub: `Format ${format.code}`,
       icon: CalendarClock,
       accent: {
@@ -163,9 +424,9 @@ export default function FormatEntryPage() {
       compactValue: true,
     },
     {
-      label: "Schema fields",
-      value: `${format.columns.length} columns`,
-      sub: `${format.columns.filter((c) => c.numeric).length} numeric metrics`,
+      label: "Input schema",
+      value: `${format.columns.length} fields`,
+      sub: `${format.columns.filter((c) => c.numeric).length} numeric metric(s)`,
       icon: FileSpreadsheet,
       accent: {
         bg: "bg-amber-100",
@@ -177,15 +438,17 @@ export default function FormatEntryPage() {
 
   return (
     <div className="space-y-6">
-      {/* Subtle Institutional Header */}
+      {/* Header */}
       <div className="flex flex-col justify-between gap-4 border-b border-border/70 pb-6 sm:flex-row sm:items-end">
         <div>
           <Link
-            href={`/app/formats/${format.id}`}
+            href={linkedSub ? "/app/approvals" : `/app/formats/${format.id}`}
             className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
           >
             <ArrowLeft className="size-3.5" />
-            Back to Format {format.code} report
+            {linkedSub
+              ? "Back to Approvals inbox"
+              : `Back to Format ${format.code} report`}
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <AccentIcon
@@ -200,16 +463,23 @@ export default function FormatEntryPage() {
             >
               Format {format.code} · Entry
             </Badge>
+            {linkedScheme ? (
+              <Badge
+                variant="outline"
+                className="rounded-full border-sky-200 bg-sky-50 text-xs font-semibold text-sky-800"
+              >
+                <Trees className="mr-1 size-3" />
+                {linkedScheme.shortCode}
+              </Badge>
+            ) : null}
+            {linkedSub ? <StatusChip status={linkedSub.status} /> : null}
           </div>
           <h1 className="display mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             {format.title}
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Monthly return for{" "}
-            <span className="font-medium text-foreground">
-              {user?.office ?? "Field Office"}
-            </span>
-            .
+            {attachmentInfo?.instructions ||
+              `Submit field figures from ${linkedSub?.office ?? activeUser?.office ?? "Field Office"}.`}
           </p>
         </div>
 
@@ -227,7 +497,42 @@ export default function FormatEntryPage() {
         )}
       </div>
 
-      {/* Hairline Context Strip */}
+      {/* Returned Remarks Alert */}
+      {latestReturnStep && !submitted ? (
+        <Alert className="rounded-2xl border-rose-200 bg-rose-50/70 text-rose-950">
+          <RotateCcw className="size-4 text-rose-600" />
+          <AlertTitle className="font-semibold">
+            Returned by {latestReturnStep.role} ({latestReturnStep.officer})
+          </AlertTitle>
+          <AlertDescription className="text-sm">
+            {latestReturnStep.remarks} — Update the fields below and click{" "}
+            <strong>Resubmit to Range Officer</strong>.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {/* Workflow Stepper */}
+      <div className="rounded-2xl border border-border/80 bg-card px-5 py-4 shadow-2xs">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Clearance chain
+          </p>
+          {linkedSub && linkedSub.currentLevel !== "done" ? (
+            <span className="text-xs text-muted-foreground">
+              Currently with{" "}
+              <strong className="text-foreground">
+                {ROLE_LABEL[linkedSub.currentLevel]}
+              </strong>
+            </span>
+          ) : null}
+        </div>
+        <WorkflowStepper
+          currentLevel={linkedSub?.currentLevel ?? "beat"}
+          status={linkedSub?.status ?? "draft"}
+        />
+      </div>
+
+      {/* Context Strip */}
       <section
         aria-label="Entry context"
         className="grid divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xs sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4"
@@ -250,18 +555,46 @@ export default function FormatEntryPage() {
           <CheckCircle2 className="size-4 text-primary" />
           <AlertTitle className="display text-base font-semibold">
             {submitted === "nil"
-              ? "Nil return recorded"
+              ? "Nil return forwarded to Range Officer"
               : submitted === "draft"
                 ? "Draft saved locally"
-                : "Monthly return submitted for clearance"}
+                : linkedSub?.status === "resubmitted"
+                  ? "Corrections resubmitted to Range Officer"
+                  : "Entry submitted to Range Officer"}
           </AlertTitle>
           <AlertDescription className="mt-1.5 text-sm">
-            Your entry for Format {format.code} has been{" "}
             {submitted === "draft"
-              ? "saved as a working draft."
-              : "queued for the next clearing officer in the chain."}
+              ? "Your draft is saved and stays in your Beat inbox until submitted."
+              : `Format ${format.code} has moved to Range Officer in the chain (Beat → Range → DFO → SDFO → State).`}
           </AlertDescription>
           <div className="mt-4 flex flex-wrap gap-2">
+            {submitted !== "draft" && rangeUser ? (
+              <Button
+                type="button"
+                size="sm"
+                loading={navigatingToRange}
+                className="rounded-full"
+                onClick={() => {
+                  setNavigatingToRange(true);
+                  switchUser(rangeUser.id);
+                  notify({
+                    title: "Switched to Range Officer",
+                    description: "Review and verify the submission, then forward to DFO.",
+                    tone: "info",
+                  });
+                  router.push("/app/approvals");
+                }}
+              >
+                {navigatingToRange ? (
+                  "Opening Approvals…"
+                ) : (
+                  <>
+                    Switch to Range Officer to verify
+                    <ArrowRight className="ml-1.5 size-3.5" />
+                  </>
+                )}
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -269,26 +602,26 @@ export default function FormatEntryPage() {
               className="rounded-full bg-white"
               onClick={() => setSubmitted(null)}
             >
-              Edit submission
+              Edit entry
             </Button>
-            <Button asChild size="sm" className="rounded-full">
-              <Link href={`/app/formats/${format.id}`}>
-                View Format {format.code} table
+            <Button asChild variant="outline" size="sm" className="rounded-full bg-white">
+              <Link href="/app/approvals">
+                <LinkSpinner className="mr-1.5" />
+                Open Approvals inbox
               </Link>
             </Button>
           </div>
         </Alert>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1.45fr_0.85fr]">
-          {/* Left: Primary Data Entry Form */}
+          {/* Primary Data Entry Form */}
           <Card className="border-border/80 bg-card shadow-2xs">
             <CardHeader className="border-b border-border/60 pb-4">
               <CardTitle className="display text-lg font-semibold">
-                Monthly data entry
+                Field data entry
               </CardTitle>
               <CardDescription className="text-xs">
-                Complete all applicable departmental columns or file a formal
-                Nil return if zero activity occurred.
+                Form schema defined by the State Officer ({format.columns.length} field{format.columns.length === 1 ? "" : "s"}). Complete all required (*) fields or submit a Nil return.
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
@@ -305,46 +638,37 @@ export default function FormatEntryPage() {
                       key={rowIndex}
                       className="rounded-xl border border-border/70 bg-surface/30 p-4"
                     >
-                      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Row {rowIndex + 1}
-                      </p>
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        {format.columns.map((col) => (
-                          <div key={col.key} className="space-y-1.5">
-                            <Label className="text-xs font-medium">{col.label}</Label>
-                            <Input
-                              type={col.numeric ? "number" : "text"}
-                              step={col.numeric ? "any" : undefined}
-                              value={row[col.key] ?? ""}
-                              onChange={(e) =>
-                                setRowLines((prev) =>
-                                  prev.map((r, i) =>
-                                    i === rowIndex
-                                      ? { ...r, [col.key]: e.target.value }
-                                      : r,
-                                  ),
-                                )
-                              }
-                              className="h-9 text-sm"
-                            />
-                          </div>
-                        ))}
+                      <div className="mb-3 flex items-center justify-between">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          Entry row {rowIndex + 1}
+                        </p>
+                        {rowLines.length > 1 ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            className="h-7 text-xs text-rose-600 hover:bg-rose-50"
+                            onClick={() =>
+                              setRowLines((prev) =>
+                                prev.filter((_, i) => i !== rowIndex),
+                              )
+                            }
+                          >
+                            Remove row
+                          </Button>
+                        ) : null}
                       </div>
-                      {rowLines.length > 1 ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="mt-2 h-8 text-xs"
-                          onClick={() =>
-                            setRowLines((prev) =>
-                              prev.filter((_, i) => i !== rowIndex),
-                            )
-                          }
-                        >
-                          Remove row
-                        </Button>
-                      ) : null}
+                      <DynamicEntryFields
+                        columns={format.columns}
+                        values={row}
+                        onChange={(key, val) =>
+                          setRowLines((prev) =>
+                            prev.map((r, i) =>
+                              i === rowIndex ? { ...r, [key]: val } : r,
+                            ),
+                          )
+                        }
+                      />
                     </div>
                   ))}
                   <Button
@@ -369,7 +693,11 @@ export default function FormatEntryPage() {
                           key={t.key}
                           className="tabular-nums text-emerald-800 dark:text-emerald-300"
                         >
-                          {t.label}: {t.total.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                          {t.label}:{" "}
+                          {t.total.toLocaleString("en-IN", {
+                            maximumFractionDigits: 2,
+                          })}
+                          {t.unit ? ` ${t.unit}` : ""}
                         </li>
                       ))}
                     </ul>
@@ -426,7 +754,7 @@ export default function FormatEntryPage() {
                       variant="outline"
                       size="sm"
                       className="h-9 rounded-full border-border/80 px-4 text-xs"
-                      onClick={() => setSubmitted("nil")}
+                      onClick={handleNilReturn}
                     >
                       <FileMinus2 className="mr-1.5 size-3.5" />
                       Submit Nil return
@@ -436,7 +764,7 @@ export default function FormatEntryPage() {
                       variant="ghost"
                       size="sm"
                       className="h-9 rounded-full px-4 text-xs text-muted-foreground"
-                      onClick={() => setSubmitted("draft")}
+                      onClick={handleSaveDraft}
                     >
                       <Save className="mr-1.5 size-3.5" />
                       Save draft
@@ -448,15 +776,55 @@ export default function FormatEntryPage() {
                     className="h-9 rounded-full px-5 text-xs font-semibold"
                   >
                     <Send className="mr-1.5 size-3.5" />
-                    Submit for clearance
+                    {linkedSub?.status === "returned"
+                      ? "Resubmit to Range Officer"
+                      : "Submit to Range Officer"}
                   </Button>
                 </div>
               </form>
             </CardContent>
           </Card>
 
-          {/* Right: Reference Row & Submission Checklist */}
+          {/* Right Column: Reference / Trail & Checklist */}
           <div className="space-y-6">
+            {linkedSub && linkedSub.trail.length > 0 ? (
+              <Card className="border-border/80 bg-card shadow-2xs">
+                <CardHeader className="pb-3">
+                  <CardTitle className="display text-base font-semibold">
+                    Submission trail
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    History of dispatch, verification, and remarks
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ol className="space-y-2.5 text-xs">
+                    {linkedSub.trail.map((step, i) => (
+                      <li
+                        key={i}
+                        className="rounded-xl border border-border/60 bg-surface/40 p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-primary">
+                            {step.role}
+                          </span>
+                          <span className="tabular-nums text-[10px] text-muted-foreground">
+                            {step.at}
+                          </span>
+                        </div>
+                        <p className="mt-1 font-medium text-foreground">
+                          {step.action}
+                        </p>
+                        <p className="mt-0.5 text-muted-foreground">
+                          {step.remarks}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                </CardContent>
+              </Card>
+            ) : null}
+
             {sampleRow && (
               <Card className="border-border/80 bg-card shadow-2xs">
                 <CardHeader className="flex flex-row items-center justify-between pb-3">
@@ -517,15 +885,16 @@ export default function FormatEntryPage() {
                   <li className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-surface/40 p-3">
                     <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
                     <span>
-                      Attach supporting PDFs, geo-tagged photos, or KML polygons
-                      where required.
+                      After submission, use the top-right profile dropdown to jump to{" "}
+                      <strong className="text-foreground">Range Officer</strong>{" "}
+                      and continue verification.
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-surface/40 p-3">
                     <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
                     <span>
                       Use <strong className="text-foreground">Submit Nil return</strong>{" "}
-                      if zero activity occurred so compliance stays accurate.
+                      if zero activity occurred in this cycle.
                     </span>
                   </li>
                 </ul>
@@ -535,5 +904,19 @@ export default function FormatEntryPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function FormatEntryPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-2xl border border-border/80 bg-card p-10 text-center text-sm text-muted-foreground">
+          Loading entry form…
+        </div>
+      }
+    >
+      <FormatEntryContent />
+    </Suspense>
   );
 }

@@ -13,8 +13,9 @@ import {
   YAxis,
 } from "@/components/ui/chart";
 import { Badge } from "@/components/ui/badge";
-import type { SchemeId, SchemeProject } from "@/lib/schemes-data";
-import { SCHEME_VISUAL } from "@/lib/scheme-visual";
+import type { SchemeProject } from "@/lib/schemes-data";
+import { getSchemeVisual } from "@/lib/scheme-visual";
+import type { ModuleAccentKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const MILESTONE_TONE = {
@@ -29,6 +30,7 @@ export function SchemeComboChart({
   schemes: {
     id?: string;
     name: string;
+    accentKey?: ModuleAccentKey;
     budget: number;
     utilised: number;
     physicalPct: number;
@@ -56,9 +58,8 @@ export function SchemeComboChart({
         <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10 }} width={36} domain={[0, 100]} />
         <ChartTooltip content={<ChartTooltipContent />} />
         <Bar yAxisId="left" dataKey="utilised" radius={[6, 6, 0, 0]} barSize={22}>
-          {schemes.map((s, i) => {
-            const id = (s.id ?? "") as SchemeId;
-            const fill = SCHEME_VISUAL[id]?.chart ?? `hsl(${(i * 47) % 360} 65% 45%)`;
+          {schemes.map((s) => {
+            const fill = getSchemeVisual(s.id ?? s.name, s.accentKey).chart;
             return <Cell key={s.name} fill={fill} />;
           })}
         </Bar>
@@ -76,7 +77,7 @@ export function SchemeComboChart({
 }
 
 export function SchemeMilestoneStrip({ project }: { project: SchemeProject }) {
-  const visual = SCHEME_VISUAL[project.id];
+  const visual = getSchemeVisual(project.id, project.accentKey, project.iconKey);
 
   return (
     <ul className="space-y-2.5">

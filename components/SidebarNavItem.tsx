@@ -1,5 +1,8 @@
+"use client";
+
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { LinkSpinner } from "@/components/LinkSpinner";
 import { Badge } from "@/components/ui/badge";
 import type { NavAccent } from "@/lib/nav-accent";
 import { cn } from "@/lib/utils";
@@ -49,18 +52,22 @@ export function SidebarNavItem({
         <Icon className={cn("size-4", accent.icon)} />
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {badge !== undefined && badge > 0 ? (
-        <Badge
-          variant="outline"
-          className={cn(
-            "h-5 rounded-full px-1.5 text-[10px] font-bold tabular-nums",
-            badgeClassName ??
-              "border-sky-200 bg-sky-100 text-sky-800",
-          )}
-        >
-          {badge}
-        </Badge>
-      ) : null}
+      <LinkSpinner
+        className={accent.icon}
+        fallback={
+          badge !== undefined && badge > 0 ? (
+            <Badge
+              variant="outline"
+              className={cn(
+                "h-5 rounded-full px-1.5 text-[10px] font-bold tabular-nums",
+                badgeClassName ?? "border-sky-200 bg-sky-100 text-sky-800",
+              )}
+            >
+              {badge}
+            </Badge>
+          ) : null
+        }
+      />
     </Link>
   );
 }

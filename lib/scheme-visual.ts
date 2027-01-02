@@ -7,7 +7,9 @@ import {
   Sprout,
   TreePine,
 } from "lucide-react";
-import type { SchemeId } from "./schemes-data";
+import { getModuleAccent } from "./module-accent";
+import { getModuleIcon } from "./module-icons";
+import type { ModuleAccentKey, ModuleIconKey } from "./types";
 
 export type SchemeVisual = {
   stripe: string;
@@ -19,7 +21,7 @@ export type SchemeVisual = {
   Icon: LucideIcon;
 };
 
-export const SCHEME_VISUAL: Record<SchemeId, SchemeVisual> = {
+export const SCHEME_VISUAL: Record<string, SchemeVisual> = {
   igdc: {
     stripe: "border-l-emerald-500",
     bg: "bg-emerald-100",
@@ -75,6 +77,26 @@ export const SCHEME_VISUAL: Record<SchemeId, SchemeVisual> = {
     Icon: FlaskConical,
   },
 };
+
+export function getSchemeVisual(
+  id: string,
+  accentKey?: ModuleAccentKey,
+  iconKey?: ModuleIconKey,
+): SchemeVisual {
+  const preset = SCHEME_VISUAL[id];
+  if (preset && !accentKey && !iconKey) return preset;
+  const accent = getModuleAccent(id, accentKey);
+  const Icon = iconKey ? getModuleIcon(id, iconKey) : (preset?.Icon ?? getModuleIcon(id));
+  return {
+    stripe: accent.stripe,
+    bg: accent.bg,
+    border: accent.border,
+    icon: accent.icon,
+    chart: accent.chart,
+    gradient: accent.gradient,
+    Icon,
+  };
+}
 
 export function schemePhysicalPct(target: number, achieved: number) {
   return target ? Math.round((achieved / target) * 100) : 0;

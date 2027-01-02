@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -36,6 +37,10 @@ function getServerSnapshot(): Theme {
   return "light";
 }
 
+function isProtectedAppRoute(pathname: string | null) {
+  return Boolean(pathname && (pathname === "/app" || pathname.startsWith("/app/")));
+}
+
 interface ThemeContextValue {
   theme: Theme;
   setTheme: (next: Theme) => void;
@@ -45,16 +50,23 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const pathname = usePathname();
+  const savedTheme = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerSnapshot,
+  );
+  const allowDark = isProtectedAppRoute(pathname);
+  const effectiveTheme: Theme = allowDark ? savedTheme : "light";
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === "dark") {
+    if (allowDark && savedTheme === "dark") {
       root.classList.add("dark");
     } else {
       root.classList.remove("dark");
     }
-  }, [theme]);
+  }, [allowDark, savedTheme]);
 
   const setTheme = useCallback((next: Theme) => {
     localStorage.setItem(KEY, next);
@@ -68,8 +80,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ theme, setTheme, toggleTheme }),
-    [theme, setTheme, toggleTheme],
+    () => ({ theme: effectiveTheme, setTheme, toggleTheme }),
+    [effectiveTheme, setTheme, toggleTheme],
   );
 
   return (

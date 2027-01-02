@@ -24,6 +24,22 @@ export const WORKSPACE_NAV_ACCENT: Record<string, NavAccent> = {
     activeBg: "bg-sky-50/90",
     activeRing: "ring-sky-200/80",
   },
+  "/app/schemes": {
+    iconBg: "bg-lime-100",
+    iconBorder: "border-lime-200",
+    icon: "text-lime-800",
+    stripe: "border-l-lime-500",
+    activeBg: "bg-lime-50/90",
+    activeRing: "ring-lime-200/80",
+  },
+  "/app/modules": {
+    iconBg: "bg-teal-100",
+    iconBorder: "border-teal-200",
+    icon: "text-teal-700",
+    stripe: "border-l-teal-500",
+    activeBg: "bg-teal-50/90",
+    activeRing: "ring-teal-200/80",
+  },
   "/app/reports": {
     iconBg: "bg-violet-100",
     iconBorder: "border-violet-200",
@@ -48,16 +64,16 @@ export const WORKSPACE_NAV_ACCENT: Record<string, NavAccent> = {
     activeBg: "bg-rose-50/90",
     activeRing: "ring-rose-200/80",
   },
-  "/app/modules": {
-    iconBg: "bg-teal-100",
-    iconBorder: "border-teal-200",
-    icon: "text-teal-700",
-    stripe: "border-l-teal-500",
-    activeBg: "bg-teal-50/90",
-    activeRing: "ring-teal-200/80",
+  "/app/audit-log": {
+    iconBg: "bg-indigo-100",
+    iconBorder: "border-indigo-200",
+    icon: "text-indigo-700",
+    stripe: "border-l-indigo-500",
+    activeBg: "bg-indigo-50/90",
+    activeRing: "ring-indigo-200/80",
   },
 };
 
 export function getNavAccent(href: string): NavAccent {
-  return WORKSPACE_NAV_ACCENT[href] ?? WORKSPACE_NAV_ACCENT["/app"];
+  return WORKSPACE_NAV_ACCENT[href] ?? WORKSPACE_NAV_ACCENT["/app"]!;
 }

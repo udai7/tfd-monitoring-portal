@@ -5,20 +5,23 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Bell,
+  Check,
   ChevronDown,
   ClipboardCheck,
   FileStack,
   FolderOpen,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
   ShieldCheck,
   Trees,
+  Users,
 } from "lucide-react";
+import { LinkSpinner } from "@/components/LinkSpinner";
 import { SidebarNavItem } from "@/components/SidebarNavItem";
-import { getModuleAccent } from "@/lib/module-accent";
-import { getModuleIcon } from "@/lib/module-icons";
 import { getNavAccent } from "@/lib/nav-accent";
+import { getRoleAccent } from "@/lib/role-accent";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,7 +33,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
   SheetContent,
@@ -40,15 +42,17 @@ import {
 } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuth } from "@/lib/auth";
-import { MODULES } from "@/lib/formats";
-import { ROLE_LABEL } from "@/lib/hierarchy";
-import { NOTICES, pendingFor } from "@/lib/submissions";
+import { ROLE_LABEL, ROLE_SHORT_LABEL, WORKFLOW_CHAIN } from "@/lib/hierarchy";
+import { usePortalStore } from "@/lib/store";
+import { useToast } from "@/lib/toast";
+import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/app", label: "Dashboard", icon: LayoutDashboard },
   { href: "/app/approvals", label: "Approvals", icon: ClipboardCheck },
   { href: "/app/schemes", label: "Schemes", icon: Trees },
+  { href: "/app/modules", label: "Modules", icon: Layers },
   { href: "/app/reports", label: "Reports", icon: FileStack },
   { href: "/app/documents", label: "Documents", icon: FolderOpen },
   { href: "/app/notifications", label: "Notices", icon: Bell },
@@ -65,11 +69,23 @@ function initials(name: string) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, ready, logout } = useAuth();
+  const { user: authUser, sessionKey, ready, switchUser, logout } = useAuth();
+  const { users, notices, pendingCountForUser } = usePortalStore();
+  const { notify } = useToast();
   const router = useRouter();
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  const unread = NOTICES.filter((n) => n.unread).length;
+  const [signingOut, setSigningOut] = useState(false);
+
+  // Resolve live user from store so edits in /app/admin/users reflect immediately
+  const user: User | null = authUser
+    ? (users.find((u) => u.id === sessionKey) ??
+      users.find((u) => u.id === authUser.id) ??
+      users.find((u) => u.role === authUser.role) ??
+      authUser)
+    : null;
+
+  const unread = notices.filter((n) => n.unread).length;
 
   useEffect(() => {
     if (ready && !user) router.replace("/login");
@@ -83,7 +99,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const pendingCount = pendingFor(user).length;
+  const pendingCount = pendingCountForUser(user);
+  const roleAccent = getRoleAccent(user.role);
+
+  // Order demo profiles in exact workflow sequence: Beat → Range → DFO → SDFO → State (PCCF)
+  const sortedProfiles = [...users].sort(
+    (a, b) => WORKFLOW_CHAIN.indexOf(a.role) - WORKFLOW_CHAIN.indexOf(b.role),
+  );
+
+  function handleSwitchProfile(target: User) {
+    if (target.id === user?.id) return;
+    switchUser(target.id);
+    const count = pendingCountForUser(target);
+    notify({
+      title: `Switched to ${ROLE_LABEL[target.role]}`,
+      description: `${target.office} · ${count} item(s) waiting at this desk.`,
+      tone: "info",
+    });
+  }
+
+  function handleSignOut() {
+    setSigningOut(true);
+    logout();
+    router.push("/login");
+  }
 
   const sidebarContent = (
     <div className="flex h-full min-h-0 flex-col bg-gradient-to-b from-sidebar via-sidebar to-emerald-50/40 text-sidebar-foreground dark:to-sidebar">
@@ -110,21 +149,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Tripura Forest Dept.
             </span>
           </div>
+          <LinkSpinner className="ml-auto text-primary" />
         </Link>
       </div>
 
-      {/* Independent Scrollable Navigation */}
+      {/* Clean Navigation (no individual module names) */}
       <nav
         aria-label="Workspace navigation"
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 [scrollbar-width:thin]"
       >
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           <p className="flex items-center gap-2 px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
             <span className="size-1.5 rounded-full bg-emerald-500" />
             Workspace
           </p>
           {NAV.map((item) => {
-            const active = path === item.href;
+            const active =
+              item.href === "/app"
+                ? path === "/app"
+                : path === item.href || path.startsWith(`${item.href}/`);
             const badge =
               item.href === "/app/approvals"
                 ? pendingCount
@@ -140,7 +183,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <SidebarNavItem
                 key={item.href}
                 href={item.href}
-                label={item.label}
+                label={
+                  item.href === "/app/approvals" && user.role === "beat"
+                    ? "My submissions"
+                    : item.label
+                }
                 icon={item.icon}
                 accent={getNavAccent(item.href)}
                 active={active}
@@ -151,70 +198,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </div>
-
-        <Separator className="my-4 bg-sidebar-border/80" />
-
-        <div className="space-y-0.5 pb-4">
-          <div className="flex items-center justify-between px-3 pb-2">
-            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-              <span className="size-1.5 rounded-full bg-violet-500" />
-              Modules
-            </p>
-            <Link
-              href="/app/modules"
-              onClick={() => setOpen(false)}
-              className={cn(
-                "rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800 transition-colors hover:bg-teal-100",
-                path === "/app/modules" && "ring-1 ring-teal-300",
-              )}
-            >
-              All
-            </Link>
-          </div>
-          {MODULES.map((mod) => {
-            const href = `/app/modules/${mod.id}`;
-            const active = path.startsWith(href);
-            const ModIcon = getModuleIcon(mod.id);
-            const accent = getModuleAccent(mod.id);
-            return (
-              <Link
-                key={mod.id}
-                href={href}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  "group flex items-center gap-3 rounded-xl border border-transparent border-l-[3px] px-2.5 py-2 text-sm transition-all duration-150",
-                  active
-                    ? cn(
-                        accent.stripe,
-                        accent.soft,
-                        "font-medium text-foreground shadow-2xs ring-1 ring-border/80",
-                      )
-                    : "border-l-transparent text-muted-foreground hover:bg-card/80 hover:text-foreground",
-                )}
-              >
-                <span
-                  className={cn(
-                    "grid size-8 shrink-0 place-items-center rounded-lg border shadow-2xs transition-transform duration-150 group-hover:scale-[1.02]",
-                    accent.bg,
-                    accent.border,
-                  )}
-                >
-                  <ModIcon className={cn("size-4", accent.icon)} />
-                </span>
-                <span className="min-w-0 flex-1 truncate">{mod.name}</span>
-              </Link>
-            );
-          })}
-        </div>
       </nav>
 
       {/* Pinned Officer Footer */}
       <div className="shrink-0 border-t border-sidebar-border bg-sidebar/95 p-3 backdrop-blur-sm">
-        <div className="rounded-xl border border-emerald-200/80 border-l-[3px] border-l-emerald-500 bg-card p-3 shadow-2xs">
+        <div
+          className={cn(
+            "rounded-xl border border-l-[3px] bg-card p-3 shadow-2xs",
+            roleAccent.stripe,
+          )}
+        >
           <div className="flex items-center gap-2.5">
             <div className="relative">
-              <Avatar className="size-8 border border-emerald-200 bg-emerald-50">
-                <AvatarFallback className="bg-emerald-50 text-xs font-semibold text-primary">
+              <Avatar className={cn("size-8 border", roleAccent.avatar)}>
+                <AvatarFallback
+                  className={cn("text-xs font-semibold", roleAccent.avatar)}
+                >
                   {initials(user.name)}
                 </AvatarFallback>
               </Avatar>
@@ -235,14 +234,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Button
             variant="outline"
             size="sm"
+            loading={signingOut}
             className="mt-3 w-full justify-center gap-1.5 rounded-lg text-xs transition-colors hover:border-destructive/30 hover:bg-destructive/5 hover:text-destructive"
-            onClick={() => {
-              logout();
-              router.push("/login");
-            }}
+            onClick={handleSignOut}
           >
-            <LogOut className="size-3.5" />
-            Sign out
+            {signingOut ? (
+              "Signing out…"
+            ) : (
+              <>
+                <LogOut className="size-3.5" />
+                Sign out
+              </>
+            )}
           </Button>
         </div>
       </div>
@@ -283,9 +286,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2">
               <Badge
                 variant="outline"
-                className="gap-1.5 rounded-full border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800"
+                className={cn(
+                  "gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+                  roleAccent.badge,
+                )}
               >
-                <ShieldCheck className="size-3.5 text-primary" />
+                <ShieldCheck className="size-3.5" />
                 {ROLE_LABEL[user.role]}
               </Badge>
               <span className="hidden text-xs text-muted-foreground sm:inline">
@@ -307,7 +313,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="relative rounded-full px-3"
             >
               <Link href="/app/notifications" aria-label="Notifications">
-                <Bell className="size-4" />
+                <LinkSpinner fallback={<Bell className="size-4" />} />
                 <span className="hidden sm:inline">Notices</span>
                 {unread > 0 && (
                   <Badge className="ml-1 h-4 rounded-full px-1.5 text-[10px]">
@@ -317,43 +323,149 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </Button>
 
+            {/* Instant Dummy Profile Switcher Dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
-                  className="gap-2 rounded-full pl-1.5 pr-2.5"
+                  className="gap-2 rounded-full border-border/80 bg-card pl-1.5 pr-3 shadow-2xs"
+                  aria-label="Switch demo profile"
                 >
-                  <Avatar className="size-7 border border-emerald-200">
-                    <AvatarFallback className="bg-emerald-50 text-[11px] font-semibold text-primary">
+                  <Avatar className={cn("size-7 border", roleAccent.avatar)}>
+                    <AvatarFallback
+                      className={cn(
+                        "text-[11px] font-semibold",
+                        roleAccent.avatar,
+                      )}
+                    >
                       {initials(user.name)}
                     </AvatarFallback>
                   </Avatar>
-                  <span className="hidden text-xs font-medium md:inline">
-                    {user.name}
+                  <span className="hidden text-xs font-semibold md:inline">
+                    {ROLE_SHORT_LABEL[user.role]}
                   </span>
                   <ChevronDown className="size-3.5 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuLabel className="font-normal">
-                  <p className="text-sm font-semibold">{user.name}</p>
-                  <p className="text-xs text-muted-foreground">{user.office}</p>
+              <DropdownMenuContent align="end" className="w-80 p-1.5">
+                <DropdownMenuLabel className="px-2.5 py-2 font-normal">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {user.name}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {user.office}
+                      </p>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "shrink-0 rounded-full text-[10px]",
+                        roleAccent.badge,
+                      )}
+                    >
+                      Active
+                    </Badge>
+                  </div>
                 </DropdownMenuLabel>
+
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link href="/app/profile">Profile & jurisdiction</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/app/approvals">Approvals inbox</Link>
-                </DropdownMenuItem>
+
+                <div className="flex items-center justify-between px-2.5 py-1.5">
+                  <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Users className="size-3 text-primary" />
+                    Switch demo profile
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    No sign-out
+                  </span>
+                </div>
+
+                <div className="space-y-0.5 py-0.5">
+                  {sortedProfiles.map((profile, idx) => {
+                    const isCurrent = profile.id === user.id;
+                    const pAccent = getRoleAccent(profile.role);
+                    const pPending = pendingCountForUser(profile);
+                    return (
+                      <DropdownMenuItem
+                        key={profile.id}
+                        onSelect={() => handleSwitchProfile(profile)}
+                        className={cn(
+                          "cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2",
+                          isCurrent && "bg-surface ring-1 ring-border/80",
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={cn(
+                              "grid size-7 shrink-0 place-items-center rounded-full border text-[10px] font-bold",
+                              pAccent.iconBg,
+                              pAccent.iconBorder,
+                              pAccent.icon,
+                            )}
+                          >
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-foreground">
+                              {ROLE_LABEL[profile.role]}
+                            </p>
+                            <p className="truncate text-[10px] text-muted-foreground">
+                              {profile.office}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {pPending > 0 ? (
+                            <Badge
+                              variant="outline"
+                              className="h-5 rounded-full border-sky-200 bg-sky-50 px-1.5 text-[10px] font-semibold tabular-nums text-sky-800"
+                              title={`${pPending} task(s) waiting`}
+                            >
+                              {pPending}
+                            </Badge>
+                          ) : null}
+                          {isCurrent ? (
+                            <Check className="size-3.5 text-primary" />
+                          ) : null}
+                        </div>
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </div>
+
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onClick={() => {
-                    logout();
-                    router.push("/login");
-                  }}
+                  asChild
+                  className="cursor-pointer rounded-lg px-2.5 py-1.5"
+                >
+                  <Link href="/app/profile">Profile & jurisdiction</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  asChild
+                  className="cursor-pointer rounded-lg px-2.5 py-1.5"
+                >
+                  <Link href="/app/approvals">
+                    {user.role === "beat" ? "My submissions" : "Approvals inbox"}
+                  </Link>
+                </DropdownMenuItem>
+                {user.role === "pccf" ? (
+                  <DropdownMenuItem
+                    asChild
+                    className="cursor-pointer rounded-lg px-2.5 py-1.5"
+                  >
+                    <Link href="/app/admin/master-data">
+                      Master data & reset
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="cursor-pointer rounded-lg px-2.5 py-1.5 text-destructive focus:text-destructive"
+                  onClick={handleSignOut}
                 >
                   <LogOut className="mr-2 size-3.5" />
                   Sign out

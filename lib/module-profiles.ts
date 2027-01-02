@@ -1,4 +1,9 @@
-import type { ModuleId } from "@/lib/types";
+import type {
+  ModuleDefinition,
+  ModuleId,
+  ReportFormat,
+  Submission,
+} from "@/lib/types";
 
 export interface ModuleDomainProfile {
   tagline: string;
@@ -7,7 +12,7 @@ export interface ModuleDomainProfile {
   focus: string;
 }
 
-export const MODULE_PROFILES: Record<ModuleId, ModuleDomainProfile> = {
+export const MODULE_PROFILES: Record<string, ModuleDomainProfile> = {
   plantation: {
     focus: "Area achievement & survival",
     tagline: "Physical targets, survival resurveys & scheme-wise area tracking",
@@ -160,6 +165,77 @@ export const MODULE_PROFILES: Record<ModuleId, ModuleDomainProfile> = {
   },
 };
 
-export function getModuleProfile(id: ModuleId) {
-  return MODULE_PROFILES[id];
+export function getModuleProfile(
+  idOrMod: ModuleId | ModuleDefinition,
+  formats?: ReportFormat[],
+  submissions?: Submission[],
+): ModuleDomainProfile {
+  const id = typeof idOrMod === "string" ? idOrMod : idOrMod.id;
+  const preset = MODULE_PROFILES[id];
+  const modDef = typeof idOrMod === "string" ? undefined : idOrMod;
+  const modFormats = formats ?? [];
+  const formatIds = new Set(modFormats.map((f) => f.id));
+  const related = (submissions ?? []).filter(
+    (s) => s.moduleId === id || formatIds.has(s.formatId),
+  );
+
+  if (preset && !modDef?.isCustom) {
+    if (!formats) return preset;
+    return {
+      focus: modDef?.focus ?? preset.focus,
+      tagline: modDef?.tagline ?? preset.tagline,
+      checklist: modDef?.checklist?.length ? modDef.checklist : preset.checklist,
+      metrics: [
+        {
+          label: "Total Formats",
+          value: String(modFormats.length),
+          hint: `${modFormats.filter((f) => f.isCustom).length} custom schema`,
+        },
+        ...preset.metrics.slice(1),
+      ],
+    };
+  }
+
+  const fieldCount = modFormats.reduce((sum, f) => sum + f.columns.length, 0);
+  const pendingCount = related.filter(
+    (s) => s.status === "pending" || s.status === "resubmitted" || s.status === "not_submitted",
+  ).length;
+  const approvedCount = related.filter((s) => s.status === "approved").length;
+
+  return {
+    focus: modDef?.focus || "Custom division",
+    tagline:
+      modDef?.tagline ||
+      modDef?.blurb ||
+      "Custom monitoring module with configurable input forms",
+    metrics: [
+      {
+        label: "Input Forms",
+        value: String(modFormats.length),
+        hint: modFormats.length ? "Configured schemas" : "Add a form to begin",
+      },
+      {
+        label: "Form Fields",
+        value: String(fieldCount),
+        hint: "Across attached forms",
+      },
+      {
+        label: "Active Queue",
+        value: String(pendingCount),
+        hint: "Awaiting entry or review",
+      },
+      {
+        label: "Approved",
+        value: String(approvedCount),
+        hint: "Cleared through State",
+      },
+    ],
+    checklist: modDef?.checklist?.length
+      ? modDef.checklist
+      : [
+          "Verify all required fields defined by the State Officer before submitting.",
+          "Attach supporting photographs, orders, or maps whenever applicable.",
+          "Submit a Nil return explicitly if no field activity occurred in this cycle.",
+        ],
+  };
 }

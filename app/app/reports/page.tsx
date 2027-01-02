@@ -51,7 +51,7 @@ import {
 } from "@/lib/analytics";
 import type { ModuleId } from "@/lib/types";
 import { DISTRICTS } from "@/lib/hierarchy";
-import { FORMATS, MODULES } from "@/lib/formats";
+import { usePortalStore } from "@/lib/store";
 import {
   exportFormat,
   type ExportPack,
@@ -60,9 +60,12 @@ import { getModuleAccent } from "@/lib/module-accent";
 import { getModuleIcon } from "@/lib/module-icons";
 import { cn } from "@/lib/utils";
 
-const MODULE_NAME = Object.fromEntries(MODULES.map((m) => [m.id, m.name]));
-
 export default function ReportsPage() {
+  const { modules: MODULES, formats: FORMATS } = usePortalStore();
+  const MODULE_NAME = useMemo(
+    () => Object.fromEntries(MODULES.map((m) => [m.id, m.name])),
+    [MODULES],
+  );
   const [period, setPeriod] = useState("monthly");
   const [query, setQuery] = useState("");
   const [note, setNote] = useState("");
@@ -120,7 +123,7 @@ export default function ReportsPage() {
         (MODULE_NAME[f.module]?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [query, moduleFilter]);
+  }, [query, moduleFilter, FORMATS, MODULE_NAME]);
 
   const monthlyCount = FORMATS.filter((f) =>
     f.period.toLowerCase().includes("monthly"),

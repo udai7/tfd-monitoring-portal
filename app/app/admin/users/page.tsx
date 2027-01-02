@@ -103,11 +103,12 @@ export default function AdminUsersPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      updateUser(u.id, { name: `${u.name} (active)` });
-                      setNotice(`Marked ${u.name} active`);
+                      const cleanName = u.name.replace(/\s*\(active\)$/i, "");
+                      updateUser(u.id, { name: cleanName });
+                      setNotice(`Verified active status for ${cleanName}`);
                     }}
                   >
-                    Reactivate
+                    Mark active
                   </Button>
                 </TableCell>
               </TableRow>

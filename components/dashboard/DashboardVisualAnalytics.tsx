@@ -79,7 +79,7 @@ function InsightChip({
 }
 
 export function DashboardVisualAnalytics() {
-  const { submissions } = usePortalStore();
+  const { submissions, schemes, modules } = usePortalStore();
   const [granularity, setGranularity] = useState<"district" | "subdivision">("district");
   const [selectedDistrict, setSelectedDistrict] = useState<string>("all");
   const [selectedBlock, setSelectedBlock] = useState<string>("all");
@@ -101,8 +101,8 @@ export function DashboardVisualAnalytics() {
   }, [selectedDistrict]);
 
   const snapshot = useMemo(
-    () => dashboardAnalyticsSnapshot(submissions),
-    [submissions],
+    () => dashboardAnalyticsSnapshot(submissions, schemes),
+    [submissions, schemes],
   );
   const heat = useMemo(() => districtModuleCompliance(submissions), [submissions]);
   const districts = [...new Set(heat.map((h) => h.district))];
@@ -174,9 +174,9 @@ export function DashboardVisualAnalytics() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All functional modules</SelectItem>
-              {MODULE_KEYS.map((m) => (
-                <SelectItem key={m} value={m}>
-                  {MODULE_LABELS[m]}
+              {modules.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {m.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -469,9 +469,9 @@ export function DashboardVisualAnalytics() {
               items={[
                 { label: "Beat", color: "#0369a1" },
                 { label: "Range", color: "#0d9488" },
-                { label: "SDFO", color: "#7c3aed" },
-                { label: "DFO", color: "#d97706" },
-                { label: "PCCF", color: "#059669" },
+                { label: "DFO", color: "#7c3aed" },
+                { label: "SDFO", color: "#d97706" },
+                { label: "State", color: "#059669" },
               ]}
             />
           }

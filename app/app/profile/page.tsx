@@ -40,29 +40,29 @@ import { cn } from "@/lib/utils";
 
 const ROLE_MANDATE: Record<Role, string[]> = {
   beat: [
-    "Prepare and submit monthly field returns across applicable formats.",
-    "File formal Nil returns with remarks when zero activity occurs.",
-    "Respond to Range Officer return remarks and resubmit corrections.",
+    "Receive published scheme module forms and enter field data or Nil returns.",
+    "Respond to return remarks from senior officers and resubmit corrections.",
+    "Track live submission progress from Range through DFO, SDFO, and State.",
   ],
   range: [
     "Verify Beat-level submissions and supporting field evidence.",
-    "Return incomplete or inconsistent entries with timestamped remarks.",
-    "Forward verified Range consolidations to the Sub-Divisional office.",
-  ],
-  sdfo: [
-    "Consolidate Range submissions within the Sub-Division.",
-    "Flag anomalies against annual targets before District review.",
-    "Clear verified returns forward to the Divisional Forest Officer.",
+    "Return incomplete or inconsistent entries to Beat with timestamped remarks.",
+    "Forward verified Range submissions to the DFO desk.",
   ],
   dfo: [
-    "Review Sub-Divisional compilations against District annual targets.",
-    "Generate District monthly sitting packs for departmental review.",
-    "Forward cleared District returns to PCCF / State Headquarters.",
+    "Review verified Range submissions against District targets.",
+    "Accept and forward cleared returns to the SDFO desk.",
+    "Return or reject non-compliant submissions with remarks.",
+  ],
+  sdfo: [
+    "Review DFO-accepted submissions within the Sub-Division.",
+    "Verify field consistency and forward cleared returns to State (PCCF).",
+    "Return or reject entries requiring field revision.",
   ],
   pccf: [
-    "Oversee statewide reporting compliance across all Forest Districts.",
-    "Grant final State-level clearance for the monthly sitting cycle.",
-    "Access consolidated statewide packs and scheme-level abstracts.",
+    "Create custom modules, define Beat input forms, and publish schemes.",
+    "Grant final State-level approval after Range, DFO, and SDFO clearance.",
+    "Oversee statewide compliance across all districts and programmes.",
   ],
 };
 

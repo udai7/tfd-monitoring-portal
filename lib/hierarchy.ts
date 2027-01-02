@@ -1,4 +1,10 @@
-import type { District, User } from "./types";
+import type { District, Role, User } from "./types";
+
+/**
+ * Mandatory sequential clearance order:
+ * Beat → Range Officer → DFO → SDFO → State (PCCF)
+ */
+export const WORKFLOW_CHAIN: Role[] = ["beat", "range", "dfo", "sdfo", "pccf"];
 
 export const DISTRICTS: District[] = [
   {
@@ -96,6 +102,7 @@ export const SCHEMES = [
   "JICA-SCATFORM",
 ];
 
+/** Ordered in exact workflow sequence for demo switching. */
 export const DEMO_USERS: User[] = [
   {
     id: "u-beat",
@@ -121,6 +128,15 @@ export const DEMO_USERS: User[] = [
     email: "ro.kanchanpur@forest.example",
   },
   {
+    id: "u-dfo",
+    name: "Demo DFO",
+    role: "dfo",
+    title: "Divisional Forest Officer",
+    office: "DFO North",
+    district: "North",
+    email: "dfo.north@forest.example",
+  },
+  {
     id: "u-sdfo",
     name: "Demo SDFO",
     role: "sdfo",
@@ -131,17 +147,8 @@ export const DEMO_USERS: User[] = [
     email: "sdfo.kanchanpur@forest.example",
   },
   {
-    id: "u-dfo",
-    name: "Demo DFO",
-    role: "dfo",
-    title: "Divisional Forest Officer",
-    office: "DFO North",
-    district: "North",
-    email: "dfo.north@forest.example",
-  },
-  {
     id: "u-pccf",
-    name: "Demo PCCF",
+    name: "Demo State Officer (PCCF)",
     role: "pccf",
     title: "PCCF / State Authority",
     office: "State Headquarters, Agartala",
@@ -150,13 +157,35 @@ export const DEMO_USERS: User[] = [
   },
 ];
 
-export const ROLE_LABEL: Record<User["role"], string> = {
+export const ROLE_LABEL: Record<Role, string> = {
   beat: "Beat",
   range: "Range Officer",
-  sdfo: "SDFO",
   dfo: "DFO",
-  pccf: "PCCF",
+  sdfo: "SDFO",
+  pccf: "State (PCCF)",
 };
+
+export const ROLE_SHORT_LABEL: Record<Role, string> = {
+  beat: "Beat",
+  range: "Range",
+  dfo: "DFO",
+  sdfo: "SDFO",
+  pccf: "State",
+};
+
+export const ROLE_ACTION_LABEL: Record<Role, string> = {
+  beat: "Submit to Range",
+  range: "Verify & send to DFO",
+  dfo: "Accept & send to SDFO",
+  sdfo: "Verify & send to State",
+  pccf: "Approve at State level",
+};
+
+export function nextRoleInChain(role: Role): Role | "done" {
+  const i = WORKFLOW_CHAIN.indexOf(role);
+  if (i < 0 || i === WORKFLOW_CHAIN.length - 1) return "done";
+  return WORKFLOW_CHAIN[i + 1]!;
+}
 
 export function officesForUser(user: User) {
   if (user.role === "pccf") return DISTRICTS;

@@ -1,5 +1,13 @@
 import { DISTRICTS } from "./hierarchy";
-import type { Column, FormatRow, ModuleId, ReportFormat } from "./types";
+import type {
+  Column,
+  FormatRow,
+  ModuleAccentKey,
+  ModuleDefinition,
+  ModuleIconKey,
+  ModuleId,
+  ReportFormat,
+} from "./types";
 
 const PERIOD = "FY 2026-27 upto June 2026";
 
@@ -1247,73 +1255,193 @@ export const FORMATS: ReportFormat[] = [
   ),
 ];
 
-export const MODULES: {
-  id: ModuleId;
-  name: string;
-  blurb: string;
-  image: string;
-}[] = [
+export const COVER_IMAGE_OPTIONS = [
+  { label: "Forest Path", value: "/images/path.jpg" },
+  { label: "Bamboo Grove", value: "/images/bamboo.jpg" },
+  { label: "River Stream", value: "/images/river.jpg" },
+  { label: "Canopy View", value: "/images/canopy.jpg" },
+  { label: "Misty Hills", value: "/images/mist.jpg" },
+  { label: "Aerial Reserve", value: "/images/aerial.jpg" },
+] as const;
+
+export function slugifyKey(input: string, fallback = "item"): string {
+  const clean = input
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return clean || `${fallback}-${Date.now().toString(36)}`;
+}
+
+export const INITIAL_MODULES: ModuleDefinition[] = [
   {
     id: "plantation",
     name: "Plantation Management",
     blurb: "Misc, AR/ANR, agroforestry, roadside, riverbank and bamboo plantations.",
+    focus: "Area achievement & survival",
+    tagline: "Physical targets, survival resurveys & scheme-wise area tracking",
     image: "/images/path.jpg",
+    accentKey: "emerald",
+    iconKey: "sprout",
+    checklist: [
+      "Attach geo-tagged plantation boundary polygons (.kml / .pdf) for new blocks.",
+      "Verify seedling utilisation against Format 5/6 nursery issue registers.",
+      "Record monsoon recess remarks wherever achievement is 0 Ha.",
+    ],
   },
   {
     id: "nursery",
     name: "Nursery Management",
     blurb: "Polybag, bamboo and DCPN nurseries, stock, utilisation and fodder.",
+    focus: "Seedling stock & dispatch",
+    tagline: "Polybag seedling stock, DCPN raising & species-wise inventory",
     image: "/images/bamboo.jpg",
+    accentKey: "lime",
+    iconKey: "tree-pine",
+    checklist: [
+      "Reconcile closing polybag balance with plantation indent receipts.",
+      "Separate bamboo culm/rhizome stock (Format 6) from misc species (Format 5).",
+      "Flag mortality above 10% in remarks for Range Officer inspection.",
+    ],
   },
   {
     id: "smc",
     name: "Soil & Moisture Conservation",
     blurb: "Check dams and fishery-linked economic benefits.",
+    focus: "Watershed structures",
+    tagline: "Checkdams, contour trenches, gabion structures & fishery linkage",
     image: "/images/river.jpg",
+    accentKey: "sky",
+    iconKey: "droplets",
+    checklist: [
+      "Upload pre-work and post-completion photographs for every checkdam.",
+      "Log SHG / JFMC beneficiary count for fishery-linked structures (Format 8A).",
+      "Ensure MGNREGA convergence mandays match block registers.",
+    ],
   },
   {
     id: "protection",
     name: "Forest Protection",
     blurb: "Seized timber, vehicles, sawmills, offence reports, fire and border operations.",
+    focus: "Offences & patrolling",
+    tagline: "Forest offence cases, seizures, compounding & beat patrolling",
     image: "/images/canopy.jpg",
+    accentKey: "amber",
+    iconKey: "shield-alert",
+    checklist: [
+      "Enter exact POR / OR numbers and seizure memo dates.",
+      "Cross-check timber volume seized (cum) with depot custody receipts.",
+      "Submit Nil return explicitly if a Beat recorded zero offences.",
+    ],
   },
   {
     id: "wildlife",
     name: "Wildlife Management",
     blurb: "Wildlife cases, awareness campaigns, scheme spend and action plans.",
+    focus: "Rescue & conflict mitigation",
+    tagline: "Rescue & release operations, conflict mitigation & ex-gratia",
     image: "/images/mist.jpg",
+    accentKey: "violet",
+    iconKey: "paw-print",
+    checklist: [
+      "Attach veterinary fitness certificate for rehabilitated wildlife.",
+      "Verify GPS coordinates of human-wildlife conflict incidents.",
+      "Include pending ex-gratia claim ageing beyond 30 days.",
+    ],
   },
   {
     id: "revenue",
     name: "Revenue Management",
     blurb: "Revenue collection, ledgers, TRC, jote-land extraction and sand accounts.",
+    focus: "Royalty & transit",
+    tagline: "Timber & NTFP royalty, transit passes & departmental receipts",
     image: "/images/aerial.jpg",
+    accentKey: "yellow",
+    iconKey: "indian-rupee",
+    checklist: [
+      "Reconcile treasury challan numbers with Beat & Range cashbooks.",
+      "Separate bamboo, fuelwood, and minor forest produce revenue heads.",
+      "Attach cancelled transit pass serials in remarks.",
+    ],
   },
   {
     id: "training",
     name: "Training & Capacity Building",
     blurb: "Programmes, participant details and gender-wise attendance.",
+    focus: "Capacity building",
+    tagline: "Capacity building, Beat refreshers & Forest Academy schedules",
     image: "/images/path.jpg",
+    accentKey: "indigo",
+    iconKey: "graduation-cap",
+    checklist: [
+      "Report male and female participant counts separately.",
+      "Attach attendance sheet PDF for Academy and Division workshops.",
+      "Mark postponed batches as Scheduled with revised dates.",
+    ],
   },
   {
     id: "parks",
     name: "Parks & Gardens",
     blurb: "Visitor statistics, categories and entry-fee collection.",
+    focus: "Visitors & gate revenue",
+    tagline: "Eco-parks, botanical gardens, visitor footfall & gate receipts",
     image: "/images/aerial.jpg",
+    accentKey: "teal",
+    iconKey: "compass",
+    checklist: [
+      "Match ticket counter summaries with bank deposit slips.",
+      "Report student group concessions separately from adult entries.",
+      "Note any temporary sanctuary closures in monthly remarks.",
+    ],
   },
   {
     id: "schemes",
     name: "Projects & Schemes",
     blurb: "IGDC, SCATFORM, CREFLAT, JFMC/EDC, MGNREGA and related initiatives.",
+    focus: "Central & aided projects",
+    tagline: "Externally aided & central schemes across physical/financial heads",
     image: "/images/mist.jpg",
+    accentKey: "blue",
+    iconKey: "layers",
+    checklist: [
+      "Ensure scheme codes match State HQ sanction orders.",
+      "Separate IGDC-CREFLAT four-tier works from general IGDC rows.",
+      "Flag unspent balance carry-forwards before quarter close.",
+    ],
   },
   {
     id: "admin",
     name: "Administration",
     blurb: "Audit paras, inspections, personal diaries and biodiversity registers.",
+    focus: "Establishment & sitting",
+    tagline: "Establishment strength, monthly sitting compliance & Format 17",
     image: "/images/canopy.jpg",
+    accentKey: "slate",
+    iconKey: "building-2",
+    checklist: [
+      "Confirm Beat & Range officer incumbency before monthly close.",
+      "Format 17 remains reserved until the scanned sheet is supplied.",
+      "Review returned submissions 48 hours prior to State sitting.",
+    ],
   },
 ];
+
+export const MODULES: {
+  id: ModuleId;
+  name: string;
+  blurb: string;
+  image: string;
+  accentKey?: ModuleAccentKey;
+  iconKey?: ModuleIconKey;
+}[] = INITIAL_MODULES.map(({ id, name, blurb, image, accentKey, iconKey }) => ({
+  id,
+  name,
+  blurb,
+  image,
+  accentKey,
+  iconKey,
+}));
 
 export function formatsFor(module: ModuleId) {
   return FORMATS.filter((f) => f.module === module);
@@ -1324,5 +1452,5 @@ export function getFormat(id: string) {
 }
 
 export function getModule(id: string) {
-  return MODULES.find((m) => m.id === id);
+  return INITIAL_MODULES.find((m) => m.id === id);
 }

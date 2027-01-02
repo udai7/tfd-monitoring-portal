@@ -1,10 +1,23 @@
 import { FORMATS, MODULES } from "./formats";
 import { DISTRICTS } from "./hierarchy";
-import { SCHEME_PROJECTS } from "./schemes-data";
+import { SCHEME_PROJECTS, type SchemeProject } from "./schemes-data";
 import { SUBMISSIONS } from "./submissions";
 import type { ModuleId, Role, Submission, SubmissionStatus } from "./types";
 
-const FY_MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
+const FY_MONTHS = [
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+  "Jan",
+  "Feb",
+  "Mar",
+];
 
 const MODULE_IDS: ModuleId[] = [
   "plantation",
@@ -25,6 +38,7 @@ function hash(s: string) {
 
 export function districtModuleCompliance(
   submissions: Submission[] = SUBMISSIONS,
+  moduleIds: ModuleId[] = MODULE_IDS,
 ): {
   district: string;
   module: ModuleId;
@@ -35,12 +49,14 @@ export function districtModuleCompliance(
 }[] {
   const cells: ReturnType<typeof districtModuleCompliance> = [];
   for (const district of DISTRICTS) {
-    for (const mod of MODULE_IDS) {
+    for (const mod of moduleIds) {
       const formatIds = new Set(
         FORMATS.filter((f) => f.module === mod && !f.missing).map((f) => f.id),
       );
       const related = submissions.filter(
-        (s) => s.district === district.name && formatIds.has(s.formatId),
+        (s) =>
+          s.district === district.name &&
+          (s.moduleId === mod || formatIds.has(s.formatId)),
       );
       const seed = hash(`${district.name}-${mod}`);
       const demoApproved = 16 + (seed % 14);
@@ -65,9 +81,7 @@ export function districtModuleCompliance(
         returned = demoReturned;
       }
       const total = Math.max(1, approved + pending + returned);
-      const pct = useLive
-        ? Math.round((approved / total) * 100)
-        : demoPct;
+      const pct = useLive ? Math.round((approved / total) * 100) : demoPct;
 
       cells.push({
         district: district.name,
@@ -110,7 +124,9 @@ export function districtTargetAchievement(
         const seed = hash(`${moduleId ?? "all"}-${sub.name}`);
         const share = 0.18 + (seed % 25) / 100;
         const target = Math.round(base.target * share);
-        const achieved = Math.round(base.achieved * share * (0.92 + (seed % 12) / 100));
+        const achieved = Math.round(
+          base.achieved * share * (0.92 + (seed % 12) / 100),
+        );
         return { label: sub.name, district: d.name, target, achieved };
       }),
     );
@@ -133,10 +149,12 @@ export function districtVariance(
   granularity: "district" | "subdivision" = "district",
   districtFilter?: string,
 ): { label: string; variance: number }[] {
-  return districtTargetAchievement(moduleId, granularity, districtFilter).map((r) => ({
-    label: r.label,
-    variance: Math.round((r.achieved - r.target) * 10) / 10,
-  }));
+  return districtTargetAchievement(moduleId, granularity, districtFilter).map(
+    (r) => ({
+      label: r.label,
+      variance: Math.round((r.achieved - r.target) * 10) / 10,
+    }),
+  );
 }
 
 export function monthlyTrend(
@@ -198,10 +216,11 @@ export function drilldownBarData(
   return [];
 }
 
+/** Sequential tiers after Beat: Range → DFO → SDFO → State (PCCF). */
 export function approvalBottleneck(
   submissions: Submission[] = SUBMISSIONS,
 ): { district: string; tier: Role; days: number; count: number }[] {
-  const tiers: Role[] = ["range", "sdfo", "dfo", "pccf"];
+  const tiers: Role[] = ["range", "dfo", "sdfo", "pccf"];
   const out: ReturnType<typeof approvalBottleneck> = [];
   for (const district of DISTRICTS) {
     for (const tier of tiers) {
@@ -213,7 +232,7 @@ export function approvalBottleneck(
         district: district.name,
         tier,
         days: stuck.length ? 3 + (seed % 12) : 1 + (seed % 4),
-        count: stuck.length || (seed % 3),
+        count: stuck.length || seed % 3,
       });
     }
   }
@@ -231,14 +250,13 @@ const DEMO_STATUS_MIX: { status: SubmissionStatus; value: number }[] = [
 ];
 
 const DEMO_FUNNEL = [
-  { key: "beat" as const, label: "Beat submitted", value: 248 },
-  { key: "range" as const, label: "Range cleared", value: 214 },
-  { key: "sdfo" as const, label: "SDFO cleared", value: 178 },
-  { key: "dfo" as const, label: "DFO cleared", value: 142 },
-  { key: "pccf" as const, label: "PCCF approved", value: 118 },
+  { key: "beat" as const, label: "Beat entry", value: 248 },
+  { key: "range" as const, label: "Range verified", value: 214 },
+  { key: "dfo" as const, label: "DFO accepted", value: 178 },
+  { key: "sdfo" as const, label: "SDFO verified", value: 142 },
+  { key: "pccf" as const, label: "State approved", value: 118 },
 ];
 
-/** Chart-friendly status mix — blends scoped submissions with state demo when counts are thin. */
 export function statusBreakdownForChart(submissions: Submission[] = SUBMISSIONS) {
   const statuses: SubmissionStatus[] = [
     "approved",
@@ -264,11 +282,11 @@ export function statusBreakdownForChart(submissions: Submission[] = SUBMISSIONS)
 
 export function clearanceFunnel(submissions: Submission[] = SUBMISSIONS) {
   const tiers = [
-    { key: "beat", label: "Beat submitted" },
-    { key: "range", label: "Range cleared" },
-    { key: "sdfo", label: "SDFO cleared" },
-    { key: "dfo", label: "DFO cleared" },
-    { key: "pccf", label: "PCCF approved" },
+    { key: "beat", label: "Beat entry" },
+    { key: "range", label: "Range verified" },
+    { key: "dfo", label: "DFO accepted" },
+    { key: "sdfo", label: "SDFO verified" },
+    { key: "pccf", label: "State approved" },
   ] as const;
   const total = Math.max(1, submissions.length);
   return tiers.map((t, i) => ({
@@ -277,7 +295,6 @@ export function clearanceFunnel(submissions: Submission[] = SUBMISSIONS) {
   }));
 }
 
-/** Funnel volumes for charts — demo baseline when inbox scope is small. */
 export function clearanceFunnelForChart(submissions: Submission[] = SUBMISSIONS) {
   const live = clearanceFunnel(submissions);
   if (submissions.length >= 28) return live;
@@ -305,27 +322,32 @@ export function moduleMonthHeatmap(
   return cells;
 }
 
-export function schemeComparison() {
-  return SCHEME_PROJECTS.map((s) => ({
+export function schemeComparison(schemes: SchemeProject[] = SCHEME_PROJECTS) {
+  return schemes.map((s) => ({
     id: s.id,
     name: s.shortCode,
-    target: s.physicalTarget,
+    accentKey: s.accentKey,
+    target: Math.max(1, s.physicalTarget),
     achieved: s.physicalAchieved,
-    physicalPct: Math.round((s.physicalAchieved / s.physicalTarget) * 100),
+    physicalPct: s.physicalTarget
+      ? Math.round((s.physicalAchieved / s.physicalTarget) * 100)
+      : 0,
     budget: s.financialBudgetLakh,
     utilised: s.financialUtilisedLakh,
-    fundPct: Math.round((s.financialUtilisedLakh / s.financialBudgetLakh) * 100),
+    fundPct: s.financialBudgetLakh
+      ? Math.round((s.financialUtilisedLakh / s.financialBudgetLakh) * 100)
+      : 0,
   }));
 }
 
-/** Headline numbers for dashboard analytics strip (demo-enriched). */
 export function dashboardAnalyticsSnapshot(
   submissions: Submission[] = SUBMISSIONS,
+  schemesList: SchemeProject[] = SCHEME_PROJECTS,
 ) {
   const physical = districtTargetAchievement();
   const totalTarget = physical.reduce((a, d) => a + d.target, 0);
   const totalAchieved = physical.reduce((a, d) => a + d.achieved, 0);
-  const physicalPct = Math.round((totalAchieved / totalTarget) * 100);
+  const physicalPct = Math.round((totalAchieved / Math.max(1, totalTarget)) * 100);
 
   const heat = districtModuleCompliance(submissions);
   const avgCompliance = Math.round(
@@ -336,12 +358,11 @@ export function dashboardAnalyticsSnapshot(
   const atDesk =
     funnel.find((f) => f.key === "dfo")?.value ??
     Math.round(submissions.filter((s) => s.status === "pending").length * 1.4 + 86);
-  const schemes = schemeComparison();
-  const fundUtil = Math.round(
-    (schemes.reduce((a, s) => a + s.utilised, 0) /
-      schemes.reduce((a, s) => a + s.budget, 0)) *
-      100,
-  );
+  const schemes = schemeComparison(schemesList);
+  const totalBudget = schemes.reduce((a, s) => a + s.budget, 0);
+  const fundUtil = totalBudget
+    ? Math.round((schemes.reduce((a, s) => a + s.utilised, 0) / totalBudget) * 100)
+    : 0;
 
   return {
     totalTarget,
@@ -401,11 +422,12 @@ export function compositionSegments(moduleId: ModuleId): CompositionSegment[] | 
   }
 }
 
-/** District-wise stacked achievement by sub-category (demo splits from district physicals). */
 export function stackedCompositionByDistrict(
   moduleId: ModuleId,
   granularity: "district" | "subdivision" = "district",
-): { label: string; segments: CompositionSegment[]; values: Record<string, number> }[] | null {
+):
+  | { label: string; segments: CompositionSegment[]; values: Record<string, number> }[]
+  | null {
   const segments = compositionSegments(moduleId);
   if (!segments) return null;
 
@@ -437,17 +459,26 @@ export type SchemeRadarRow = {
   compliancePct: number;
 };
 
-export function schemeRadarProfiles(): SchemeRadarRow[] {
-  return SCHEME_PROJECTS.map((s) => {
-    const physicalPct = Math.round((s.physicalAchieved / s.physicalTarget) * 100);
-    const fundPct = Math.round((s.financialUtilisedLakh / s.financialBudgetLakh) * 100);
+export function schemeRadarProfiles(
+  schemes: SchemeProject[] = SCHEME_PROJECTS,
+): SchemeRadarRow[] {
+  return schemes.map((s) => {
+    const physicalPct = s.physicalTarget
+      ? Math.round((s.physicalAchieved / s.physicalTarget) * 100)
+      : 0;
+    const fundPct = s.financialBudgetLakh
+      ? Math.round((s.financialUtilisedLakh / s.financialBudgetLakh) * 100)
+      : 0;
     const milestonePct = s.milestones.length
       ? Math.round(
-          s.milestones.reduce((a, m) => a + m.progressPct, 0) / s.milestones.length,
+          s.milestones.reduce((a, m) => a + m.progressPct, 0) /
+            s.milestones.length,
         )
-      : 0;
+      : s.status === "published"
+        ? 50
+        : 20;
     const seed = hash(s.id);
-    const compliancePct = 62 + (seed % 32);
+    const compliancePct = s.status === "published" ? 62 + (seed % 32) : 25;
     return {
       scheme: s.shortCode,
       physicalPct,
@@ -471,7 +502,6 @@ export function schemeRadarAxes() {
 
 export type DashboardKpiSparkKey = "pending" | "approved" | "returned" | "nil";
 
-/** Six-point sparkline for dashboard KPI strip (Apr–Jun + trend). */
 export function dashboardKpiSparkline(key: DashboardKpiSparkKey): number[] {
   const bases: Record<DashboardKpiSparkKey, number[]> = {
     pending: [8, 11, 9, 14, 12, 10],
@@ -482,7 +512,6 @@ export function dashboardKpiSparkline(key: DashboardKpiSparkKey): number[] {
   return bases[key];
 }
 
-/** Module workspace metric sparklines (4 tiles). */
 export function moduleMetricSparkline(moduleId: ModuleId, index: number): number[] {
   return FY_MONTHS.slice(0, 6).map((month, i) => {
     const seed = hash(`${moduleId}-metric-${index}-${month}`);
@@ -509,7 +538,12 @@ export function periodComparisonSeries(
     });
   }
   if (mode === "qoq") {
-    const quarters = ["Q1 (Apr–Jun)", "Q2 (Jul–Sep)", "Q3 (Oct–Dec)", "Q4 (Jan–Mar)"];
+    const quarters = [
+      "Q1 (Apr–Jun)",
+      "Q2 (Jul–Sep)",
+      "Q3 (Oct–Dec)",
+      "Q4 (Jan–Mar)",
+    ];
     return quarters.map((period, i) => {
       const seed = hash(`${tag}-qoq-${i}`);
       const current = 52 + (seed % 38) + i * 8;
@@ -525,7 +559,6 @@ export function periodComparisonSeries(
   });
 }
 
-export const MODULE_LABELS = Object.fromEntries(MODULES.map((m) => [m.id, m.name])) as Record<
-  ModuleId,
-  string
->;
+export const MODULE_LABELS = Object.fromEntries(
+  MODULES.map((m) => [m.id, m.name]),
+) as Record<ModuleId, string>;

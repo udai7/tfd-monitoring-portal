@@ -1,29 +1,30 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, FileSpreadsheet } from "lucide-react";
-import { ModuleAccentIcon } from "@/components/ModuleAccentIcon";
+import { AccentIcon } from "@/components/AccentIcon";
+import { LinkSpinner } from "@/components/LinkSpinner";
 import { Badge } from "@/components/ui/badge";
 import { getModuleAccent } from "@/lib/module-accent";
 import { getModuleIcon } from "@/lib/module-icons";
-import type { ModuleId } from "@/lib/types";
+import type { ModuleDefinition } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function ModuleCatalogCard({
   mod,
   formatCount,
+  schemeCount = 0,
   focus,
 }: {
-  mod: {
-    id: ModuleId;
-    name: string;
-    blurb: string;
-    image: string;
-  };
+  mod: Pick<
+    ModuleDefinition,
+    "id" | "name" | "blurb" | "image" | "accentKey" | "iconKey" | "isCustom"
+  >;
   formatCount: number;
+  schemeCount?: number;
   focus?: string;
 }) {
-  const accent = getModuleAccent(mod.id);
-  const ModIcon = getModuleIcon(mod.id);
+  const accent = getModuleAccent(mod.id, mod.accentKey);
+  const ModIcon = getModuleIcon(mod.id, mod.iconKey);
 
   return (
     <Link href={`/app/modules/${mod.id}`} className="group block h-full">
@@ -41,29 +42,45 @@ export function ModuleCatalogCard({
             sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
             className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
           />
-          <div
-            className={cn(
-              "absolute inset-0 bg-gradient-to-t from-card via-card/55 to-transparent",
-            )}
-          />
+          <div className="absolute inset-0 bg-gradient-to-t from-card via-card/55 to-transparent" />
           <div
             className={cn(
               "absolute inset-0 opacity-35 mix-blend-multiply",
               accent.bg,
             )}
           />
-          <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
-            <ModuleAccentIcon moduleId={mod.id} icon={ModIcon} size="md" />
-            <Badge
-              variant="outline"
-              className={cn(
-                "rounded-full border-background/60 bg-background/90 text-[10px] font-semibold shadow-sm backdrop-blur-sm",
-                accent.icon,
-              )}
-            >
-              <FileSpreadsheet className="mr-1 size-3 opacity-80" />
-              {formatCount} {formatCount === 1 ? "format" : "formats"}
+          {mod.isCustom ? (
+            <Badge className="absolute right-3 top-3 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-sm hover:bg-emerald-600">
+              Custom
             </Badge>
+          ) : null}
+          <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
+            <AccentIcon
+              icon={ModIcon}
+              size="md"
+              className={cn(accent.bg, accent.border, accent.icon)}
+              iconClassName={accent.icon}
+            />
+            <div className="flex items-center gap-1.5">
+              {schemeCount > 0 ? (
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-background/60 bg-background/90 text-[10px] font-semibold text-foreground shadow-sm backdrop-blur-sm"
+                >
+                  {schemeCount} {schemeCount === 1 ? "scheme" : "schemes"}
+                </Badge>
+              ) : null}
+              <Badge
+                variant="outline"
+                className={cn(
+                  "rounded-full border-background/60 bg-background/90 text-[10px] font-semibold shadow-sm backdrop-blur-sm",
+                  accent.icon,
+                )}
+              >
+                <FileSpreadsheet className="mr-1 size-3 opacity-80" />
+                {formatCount} {formatCount === 1 ? "form" : "forms"}
+              </Badge>
+            </div>
           </div>
         </div>
 
@@ -94,7 +111,12 @@ export function ModuleCatalogCard({
           >
             <span>Enter workspace</span>
             <span className="flex size-8 items-center justify-center rounded-full border border-border/70 bg-surface/80 transition-colors group-hover:border-primary/30 group-hover:bg-primary group-hover:text-primary-foreground">
-              <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-px group-hover:-translate-y-px" />
+              <LinkSpinner
+                className="size-4"
+                fallback={
+                  <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-px group-hover:-translate-y-px" />
+                }
+              />
             </span>
           </div>
         </div>
